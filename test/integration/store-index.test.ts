@@ -149,3 +149,69 @@ describe("the HEAD memo is dropped by whatever moves HEAD", () => {
     assert.equal(ws.store.gitHead(), git(ws.root, ["rev-parse", "HEAD"]))
   })
 })
+
+// ── a long-lived Store and another writer, inside folders that already exist ─────────────────────
+//
+// A desktop app's engine process or an editor's extension host keeps ONE Store for a whole session.
+// Another writer (a terminal, an agent, a sync) drops a record into a subfolder that already exists
+// — `2026/11/` beside a record already there. Only that subfolder's mtime moves, so a memo keyed on
+// the collection's top folder served the old index and `read()` answered "no such record" until
+// the process restarted.
+describe("a long-lived Store sees what another writer does inside an existing subfolder", () => {
+  /** A record file beside an existing one, written as another process would: no Store involved. */
+  function writeBeside(ws, existingId: string, id: string): string {
+    const from = ws.store.read("items", existingId).file
+    const to = path.join(
+      path.dirname(from),
+      "..",
+      "..",
+      id + path.basename(from).slice(path.basename(from).indexOf("."))
+    )
+    fs.mkdirSync(path.dirname(to), { recursive: true })
+    fs.writeFileSync(to, fs.readFileSync(from, "utf8").replace(/^name: .*$/m, `name: ${path.basename(id)}`))
+    return to
+  }
+
+  test("a record added, then removed, in an existing subfolder", () => {
+    const ws = base()
+    ws.store.add("items", { name: "First" }, { id: "2026/11/first" })
+    assert.ok(ws.store.ids("items").has("2026/11/first")) // warm
+    const file = writeBeside(ws, "2026/11/first", "2026/11/second")
+    assert.ok(ws.store.ids("items").has("2026/11/second"), "added inside an existing subfolder")
+    assert.equal(ws.store.read("items", "2026/11/second").fields.name, "second")
+    fs.rmSync(file)
+    assert.equal(ws.store.ids("items").has("2026/11/second"), false, "and removed again")
+    assert.throws(() => ws.store.read("items", "2026/11/second"), /no such record/)
+  })
+
+  test("a folder that was EMPTY at the last walk, and later gains a record", () => {
+    const ws = base()
+    ws.store.add("items", { name: "First" }, { id: "2026/11/first" })
+    fs.mkdirSync(path.join(ws.root, "data", "items", "2026", "12"))
+    assert.equal(ws.store.ids("items").size, 1) // warm, the empty folder read
+    writeBeside(ws, "2026/11/first", "2026/12/later")
+    assert.ok(ws.store.ids("items").has("2026/12/later"))
+  })
+
+  test("the Store's own add does not absorb another writer's earlier change in a different subfolder", () => {
+    const ws = base()
+    ws.store.add("items", { name: "A" }, { id: "2026/10/a" })
+    ws.store.add("items", { name: "B" }, { id: "2026/11/b" })
+    ws.store.ids("items") // warm
+    writeBeside(ws, "2026/10/a", "2026/10/outsider")
+    ws.store.add("items", { name: "Own" }, { id: "2026/11/own" }) // an explicit id: add asks ids() nothing first
+    const ids = ws.store.ids("items")
+    assert.ok(ids.has("2026/11/own"), "its own record")
+    assert.ok(ids.has("2026/10/outsider"), "and the other writer's, not absorbed into the restated key")
+  })
+
+  test("a warm ids() on a nested collection reads no directory", () => {
+    const ws = base()
+    ws.store.add("items", { name: "First" }, { id: "2026/11/first" })
+    ws.store.ids("items") // warm
+    assert.equal(
+      walks(ws.root, () => ws.store.ids("items")),
+      0
+    )
+  })
+})

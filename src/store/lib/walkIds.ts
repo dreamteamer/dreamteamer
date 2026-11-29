@@ -4,10 +4,10 @@ import { placementOf } from "../../record/placement.ts"
 import { placedRecords } from "../../record/placedRecords.ts"
 import type { Store } from "../Store.ts"
 
-export function walkIds(store: Store, d: Descriptor, dir: string): Map<string, string> {
+export function walkIds(store: Store, d: Descriptor, dir: string, seen?: Map<string, number>): Map<string, string> {
   const ids = new Map<string, string>()
   if (storageOf(d).shape === "folder") {
-    for (const [id, f] of store._walkRoot(d, dir)) ids.set(id, f)
+    for (const [id, f] of store._walkRoot(d, dir, seen)) ids.set(id, f)
     return ids
   }
   if (placementOf(d)) {
@@ -27,6 +27,6 @@ export function walkIds(store: Store, d: Descriptor, dir: string): Map<string, s
     store._duplicates.set(d.name, dupes)
     return new Map([...ids].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
   }
-  for (const [id, f] of store._walkRoot(d, dir)) ids.set(id, f)
+  for (const [id, f] of store._walkRoot(d, dir, seen)) ids.set(id, f)
   return ids
 }

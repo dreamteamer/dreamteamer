@@ -6,9 +6,15 @@ import { walk } from "../../lib/walk.ts"
 import { idFromRecordPath } from "../../record/idFromRecordPath.ts"
 import type { Store } from "../Store.ts"
 
-export function* walkRoot(store: Store, d: Descriptor, root: string): Generator<[id: string, file: string]> {
+export function* walkRoot(
+  store: Store,
+  d: Descriptor,
+  root: string,
+  seen?: Map<string, number>
+): Generator<[id: string, file: string]> {
   if (!fs.existsSync(root)) return
   if (storageOf(d).shape === "folder") {
+    if (seen) seen.set(root, fs.statSync(root).mtimeMs)
     for (const e of fs.readdirSync(root).sort()) {
       if (e.startsWith(".")) continue
       const main = path.join(root, e, storageOf(d).entry ?? "SKILL.md")
@@ -16,7 +22,7 @@ export function* walkRoot(store: Store, d: Descriptor, root: string): Generator<
     }
     return
   }
-  for (const f of walk(root)) {
+  for (const f of walk(root, seen)) {
     const id = idFromRecordPath(d, path.relative(root, f))
     if (id !== null) yield [id, f]
   }

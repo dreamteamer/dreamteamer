@@ -5,7 +5,7 @@ import type { Store } from "../Store.ts"
 export function indexAdd(
   store: Store,
   collection: string,
-  memo: { key: string; ids: Map<string, string> } | undefined,
+  memo: { key: string; ids: Map<string, string>; dirs?: string[] } | undefined,
   id: string,
   file: string
 ): void {
@@ -28,7 +28,17 @@ export function indexAdd(
     ids.set(k, v)
   }
   if (!placed) ids.set(id, file)
-  store._idsCache.set(collection, { key: store._idsKey(d), ids })
+  // the directories the next key stamps: the walk's, plus any this add created on the way down to
+  // the file — a later write by another process into one of those must move the key too
+  let dirs = memo.dirs
+  if (dirs) {
+    const known = new Set(dirs)
+    const created: string[] = []
+    for (let p = path.dirname(file); p.startsWith(dir + path.sep) && !known.has(p); p = path.dirname(p))
+      created.unshift(p)
+    dirs = [...dirs, ...created]
+  }
+  store._idsCache.set(collection, { key: store._idsKey(d, dirs), ids, dirs })
 }
 
 /**
