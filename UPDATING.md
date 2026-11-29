@@ -22,6 +22,23 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.54.1 — a long-lived Store sees records added inside existing subfolders
+
+Nothing to do but `dt compile`. A fix for any process that keeps one `Store` open for a long time (a desktop
+app's engine process, an editor's extension host, a server):
+
+- **Before:** a record another process wrote into a subfolder that already existed (`data/meetings/2026/11/`,
+  `data/assets/avatars/`) was not found by that Store until it restarted. `read()` answered "no such record"
+  and lists left it out, because the id index was keyed on the collection's top folder alone, whose mtime such a
+  write does not move.
+- **Now:** a plain collection's id index is keyed on every directory its last walk read, so an add, a removal or
+  a new subfolder anywhere in the tree is seen on the next call. A warm call still reads no directory; it stats
+  each directory once. Placed and folder-shaped collections behave as before.
+- **Cost to know about:** every read by id checks that directory list, so reading many records of a deeply nested
+  collection one at a time costs one stat per directory per read. A list (`readAll`, `dt list`) checks it once.
+
+---
+
 ## 0.54.0 — an `html` field type
 
 Nothing to do but `dt compile`. A field can now be declared as a page of static HTML:
