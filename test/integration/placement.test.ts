@@ -610,6 +610,35 @@ describe("R4 — a long-lived Store sees what other writers did inside existing 
       "moved by another Store"
     )
   })
+
+  test("a stale ids() reads the tree no more than a cold one: the key is built once and compared", () => {
+    const ws = seeded()
+    const data = path.join(ws.root, "data")
+    const readdirs = (fn: () => void) => {
+      const real = fs.readdirSync
+      let n = 0
+      fs.readdirSync = ((p, ...rest) => {
+        if (String(p).startsWith(data)) n++
+        return real(p, ...rest)
+      }) as typeof fs.readdirSync
+      try {
+        fn()
+      } finally {
+        fs.readdirSync = real
+      }
+      return n
+    }
+    ws.store.ids("meetings") // warm
+    fs.writeFileSync(
+      path.join(ws.root, "data/companies/northwind/meetings/2026/10/external.meeting.md"),
+      "---\nname: External\nwhen: 2026/10\ncompany: companies/northwind\n---\n"
+    )
+    const Store = require("../../src/store/Store.ts").Store
+    const cold = readdirs(() => new Store(ws.ws).ids("meetings"))
+    const stale = readdirs(() => ws.store.ids("meetings"))
+    assert.ok(ws.store.ids("meetings").has("2026/10/external"))
+    assert.equal(stale, cold, `a stale call read ${stale} directories, a cold one ${cold}`)
+  })
 })
 
 describe("R5 — relocate never creates a folder for an owner that does not exist", () => {

@@ -12,13 +12,15 @@ export function ids(store: Store, collection: string): Map<string, string> {
   // long-lived Store (an app's engine process, an editor's host) sees it on the next call. What the
   // key does not cover is a record's CONTENT, which read() always takes from disk.
   const hit = store._idsCache.get(collection)
-  if (hit && hit.key === store._idsKey(d, hit.dirs)) return hit.ids
   if (placementOf(d)) {
+    // a placed key reads the whole tree: build it once, compare it, and store that same key
     const key = store._idsKey(d)
+    if (hit?.key === key) return hit.ids
     const ids = store._walkIds(d, dir)
     store._idsCache.set(collection, { key, ids })
     return ids
   }
+  if (hit && hit.key === store._idsKey(d, hit.dirs)) return hit.ids
   // the stamps are the ones the walk took BEFORE reading each directory, never a stat after it: a
   // file that lands in a directory once it was read moves that directory past its recorded stamp,
   // and the next call walks again instead of absorbing the file into the key
