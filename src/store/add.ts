@@ -59,8 +59,13 @@ export function add(
     throw new Error(`${collection}/${id} already exists — nothing was written.`)
   return store.withWriteLock(() => {
     // captured before the invalidation and handed back, one entry richer, on the success path
-    // below — see _indexAdd for why an add that throws it away is the expensive shape.
-    const memo = store._idsCache.get(collection)
+    // below — see _indexAdd for why an add that throws it away is the expensive shape. A plain
+    // collection's memo is carried only while its key still holds: one that no longer does means
+    // another writer changed a directory since the last ids(), and restating the key after this
+    // write would absorb that change for good (one stat per directory, no directory read). A placed
+    // collection's key reads its whole tree, so it is carried as before (its gap: _indexAdd).
+    const hit = store._idsCache.get(collection)
+    const memo = hit && (placementOf(d) || hit.key === store._idsKey(d, hit.dirs)) ? hit : undefined
     store._idsCache.delete(collection)
     fs.mkdirSync(path.dirname(file), { recursive: true })
     atomicWrite(file, serialize(d, fields))

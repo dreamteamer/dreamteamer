@@ -66,7 +66,7 @@ export class Store {
   ajv: InstanceType<typeof Ajv.default>
   namespaces: string[]
   descriptors: Descriptors
-  _idsCache: Map<string, { key: string; ids: Map<string, string> }>
+  _idsCache: Map<string, { key: string; ids: Map<string, string>; dirs?: string[] }>
   _duplicates: Map<string, Map<string, string[]>>
   _head: string | undefined
   _lockPath: string
@@ -349,8 +349,8 @@ export class Store {
    * For a placed collection the PARENT root's mtime is in it too: a new parent folder is a new
    * place records can be, and nothing under the fallback root moves when one appears.
    */
-  _idsKey(d: Descriptor): string {
-    return idsKey(this, d)
+  _idsKey(d: Descriptor, dirs?: string[]): string {
+    return idsKey(this, d, dirs)
   }
 
   /**
@@ -382,10 +382,12 @@ export class Store {
    * prints when nobody passes `--sort`, so an index that ordered records differently from a cold
    * rebuild would make that order depend on how many writes the process had done first.
    *
-   * The honest gap it adds, beside the two `ids()` already states: the key is stated from a stat
-   * taken just AFTER this write, so a record another process dropped into the same directory in
-   * that window goes unnoticed until something else moves the mtime. Same shape and same size as
-   * the cross-process gap the memo already accepts.
+   * The honest gap it adds: the key is restated from stats taken just AFTER this write, so a record
+   * another process dropped into one of the stamped directories between `add`'s check of the memo
+   * and this write goes unnoticed until something else moves that directory. For a plain collection
+   * that window is the write's own (`add` carries a memo only while its key still holds); for a
+   * placed one it reaches back to the last `ids()`, because checking a placed key reads its whole
+   * tree and an add does not pay that.
    */
   _indexAdd(
     collection: string,
@@ -396,16 +398,16 @@ export class Store {
     return indexAdd(this, collection, memo, id, file)
   }
 
-  _walkIds(d: Descriptor, dir: string): Map<string, string> {
-    return walkIds(this, d, dir)
+  _walkIds(d: Descriptor, dir: string, seen?: Map<string, number>): Map<string, string> {
+    return walkIds(this, d, dir, seen)
   }
 
   /**
    * The records of `d` under ONE root — `[id, file]` pairs, in walk order. A folder-shape record is
    * its entry file; anything else is a file whose name parses as a record of `d`.
    */
-  _walkRoot(d: Descriptor, root: string): Generator<[id: string, file: string]> {
-    return walkRoot(this, d, root)
+  _walkRoot(d: Descriptor, root: string, seen?: Map<string, number>): Generator<[id: string, file: string]> {
+    return walkRoot(this, d, root, seen)
   }
 
   /**
