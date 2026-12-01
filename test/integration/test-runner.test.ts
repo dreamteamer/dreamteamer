@@ -1,6 +1,6 @@
 // The runner's memory and manners (scripts/test.ts): a full pass is remembered for the exact working
 // tree, `--failed` reruns only what failed, and a second suite queues behind the first instead of
-// halving both. Driven against a scratch repo carrying a copy of the three scripts and two trivial test
+// halving both. Driven against a scratch repo carrying a copy of the runner's scripts and two trivial test
 // files, because running the real suite inside the real suite would be the very cost this removes.
 import { test, describe } from "node:test"
 import assert from "node:assert/strict"
@@ -13,7 +13,7 @@ import { ENGINE_ROOT, SPAWN_TIMEOUT_MS } from "../helpers/ws.ts"
 function scratch() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dt-runner-"))
   fs.mkdirSync(path.join(root, "scripts"))
-  for (const f of ["test.ts", "test-select.ts", "test-reporter.ts"])
+  for (const f of ["test.ts", "test-select.ts", "test-shards.ts", "test-reporter.ts"])
     fs.copyFileSync(path.join(ENGINE_ROOT, "scripts", f), path.join(root, "scripts", f))
   // the runner builds the engine before tier 2; there is no engine here, and the build is not under test
   write(root, "scripts/build.ts", "// no engine to build in this scratch repo\n")
@@ -150,5 +150,40 @@ describe("one tier-2 suite per machine", () => {
     const r = runner(s)
     assert.equal(r.status, 0, r.stdout + r.stderr)
     assert.doesNotMatch(r.stdout, /waiting/)
+  })
+})
+
+describe("--shard splits the files across CI jobs", () => {
+  test("shards 1/2 and 2/2 run every file once between them, write their seconds, and never stamp the tree", () => {
+    const s = scratch()
+    // a's measured seconds put it alone on the first shard; b, never measured, is charged the mean
+    write(s.root, "scripts/test-timings.json", JSON.stringify({ "test/unit/a.test.ts": 9 }))
+    const ran: string[] = []
+    for (const shard of ["1/2", "2/2"]) {
+      const r = runner(s, `--shard=${shard}`)
+      assert.equal(r.status, 0, r.stdout + r.stderr)
+      assert.match(r.stdout, new RegExp(`shard ${shard} — 1 of 2 files`))
+      assert.match(r.stdout, /1\/1 passed/)
+      const timings = JSON.parse(fs.readFileSync(path.join(s.root, "test", ".tmp", "timings.json"), "utf8"))
+      ran.push(...Object.keys(timings))
+      for (const seconds of Object.values(timings)) assert.equal(typeof seconds, "number")
+    }
+    assert.deepEqual(ran.sort(), ["test/integration/b.test.ts", "test/unit/a.test.ts"])
+    assert.doesNotMatch(runner(s).stdout, /already passed/, "a shard is not the full run")
+  })
+
+  test("a malformed --shard is refused before anything runs", () => {
+    const s = scratch()
+    const r = runner(s, "--shard=3/2")
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, /--shard=3\/2: expected --shard=<i>\/<n>/)
+    assert.doesNotMatch(r.stdout, /passed/)
+  })
+
+  test("a sharded run that finds no test files at all fails, as an unsharded one does", () => {
+    const s = scratch()
+    const r = runner(s, "--shard=1/2", "--only=no-such-file")
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stderr, /no test files match --only=no-such-file/)
   })
 })

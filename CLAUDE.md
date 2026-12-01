@@ -269,6 +269,8 @@ npm run verify                # the gate: everything, ONCE, before the commit â€
 npm test -- --only=namespace  # one file
 npm test -- --unit            # tier 1 only: pure functions, no fs, no git â€” under a second
 npm run perf                  # tier 4: generates a workspace, times renameCollection, PRINTS
+npm test -- --shard=2/3        # CI: one of 3 shards balanced on scripts/test-timings.json; never the gate
+npm run test:timings -- <id>  # fold a ci.yml run's per-file seconds back into scripts/test-timings.json
 ```
 
 **The full suite is ~3.5 minutes (211 s, 1,261 tests, measured 2026-10-01 on an idle 8-core laptop), so it

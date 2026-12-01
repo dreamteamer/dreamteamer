@@ -9,6 +9,7 @@
 //   npm test -- --changed         tier 1 + the tier-2 files the working-tree diff names (verify:fast)
 //   npm test -- --failed          just the files that failed on their last run
 //   npm test -- --rerun           a full run even when this exact tree already passed one
+//   npm test -- --shard=2/3       one of 3 shards balanced on scripts/test-timings.json (CI; scripts/test-shards.ts)
 //
 // WHY A RUNNER SCRIPT AND NOT JUST `node --test`: the default reporter prints a paragraph per
 // passing test, which is the single fastest way to make a test suite something people stop reading.
@@ -37,6 +38,7 @@ import { tmpdir } from "node:os"
 import { createHash } from "node:crypto"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import { selectTests } from "./test-select.ts"
+import { parseShard, planShards, readTimings, TIMINGS_FILE } from "./test-shards.ts"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const args = process.argv.slice(2)
@@ -110,6 +112,32 @@ if (flag("changed")) {
   console.log("  not the gate: run `npm run verify` once, before the commit\n")
 }
 
+// CI runs the suite as n jobs per Node version, each `--shard=i/n`: every job plans the same split from the
+// committed seconds and runs its own part. scripts/test-shards.ts says why seconds and not file counts.
+const shardSpec = value("shard")
+// With no files at all there is nothing to split: fall through to the "no test files" failure below, so six
+// green shards can never mean an empty suite.
+if (shardSpec && files.length) {
+  let spec
+  try {
+    spec = parseShard(shardSpec)
+  } catch (e) {
+    console.error(`✖ ${(e as Error).message}`)
+    process.exit(1)
+  }
+  const plan = planShards(files, readTimings(join(ROOT, TIMINGS_FILE)), spec.total)
+  const mine = plan[spec.index - 1]!
+  console.log(
+    `shard ${spec.index}/${spec.total} — ${mine.files.length} of ${files.length} files, ${mine.seconds} s planned ` +
+      `(shards: ${plan.map(p => p.seconds).join(" · ")} s; ${TIMINGS_FILE})`
+  )
+  files.splice(0, files.length, ...mine.files)
+  if (!files.length) {
+    console.log("✔ this shard has no files: there are more shards than test files")
+    process.exit(0)
+  }
+}
+
 if (!files.length) {
   console.error(only ? `✖ no test files match --only=${only}` : "✖ no test files found")
   process.exit(1)
@@ -119,7 +147,8 @@ if (!files.length) {
 // key is the working tree itself — a throwaway index, `git add -A`, `write-tree` — so tracked edits,
 // untracked files and deletions all change it, and nothing else does. Plus the node version, because
 // the same tree on another runtime is another experiment.
-const isFull = !only && !namePattern && !flag("unit") && !flag("integration") && !flag("changed") && !flag("failed")
+const isFull =
+  !only && !shardSpec && !namePattern && !flag("unit") && !flag("integration") && !flag("changed") && !flag("failed")
 const stampDir = join(TMP, "passed")
 const treeKey = isFull ? workingTreeKey() : null
 const stampFile = treeKey && join(stampDir, treeKey)

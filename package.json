@@ -84,6 +84,7 @@
 		"test": "node scripts/test.ts",
 		"test:unit": "node scripts/test.ts --unit",
 		"test:watch": "node --watch scripts/test.ts --unit",
+		"test:timings": "node scripts/test-timings.ts",
 		"perf": "node test/perf/run.ts",
 		"release:next": "node scripts/release-next.ts",
 		"smoke": "tsx scripts/first-run-smoke.ts",

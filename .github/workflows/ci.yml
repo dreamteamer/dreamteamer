@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  # Every gate but the suite, on each Node version the suite runs on. Beside the shards, not before them.
+  checks:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -17,7 +18,7 @@ jobs:
         # the suite imports src/*.ts through Node's own type stripping, which needs 22.18+; the bin
         # and the PUBLISHED package run the build in dist/, which still runs on 20 — the node20 job proves that
         node: [22, 24]
-    name: node ${{ matrix.node }}
+    name: node ${{ matrix.node }} · checks
     steps:
       - uses: actions/checkout@v5
 
@@ -47,15 +48,48 @@ jobs:
       - name: format
         run: npm run format:check
 
-      - name: tests
-        run: npm test
-
       - name: cli loads
         run: node bin/dreamteamer.js --version
 
       # The first sixty seconds of a new user's life, against the packed tarball (the script says why).
       - name: first-run smoke
         run: npm run smoke
+
+  # The whole suite on node 22 and on node 24, each split into shards balanced on the seconds every file took
+  # (scripts/test-shards.ts): one 6-7 minute job per version became four of about three (cr-release-002).
+  # Every job plans the same split from scripts/test-timings.json, so each file runs once per version. Each shard
+  # uploads what its files took; `npm run test:timings -- <run id>` folds a run back in. Add a shard here, and
+  # raise the denominator with it, when a tests job of a green run passes 4 minutes.
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+        shard: [1, 2, 3, 4]
+    name: node ${{ matrix.node }} · tests ${{ matrix.shard }}/4
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - run: npm ci
+
+      # the runner builds dist/ itself before tier 2, which drives the real binary
+      - name: tests
+        run: npm test -- --shard=${{ matrix.shard }}/4
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-timings-node${{ matrix.node }}-${{ matrix.shard }}
+          path: test/.tmp/timings.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   # The npm package is dist/ (built by prepack), and engines still says >=20. The source cannot run
   # there (no type stripping), so node 20 is proven the way a stranger meets it: the packed tarball.
