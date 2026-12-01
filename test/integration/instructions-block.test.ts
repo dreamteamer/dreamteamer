@@ -178,6 +178,18 @@ describe("a managed marker in the source is refused", () => {
     assert.match(err, /DREAMTEAMER\.md:1:/)
   })
 
+  test("quoting either listing marker fails, naming the marker and the line", () => {
+    for (const marker of [
+      "<!-- dreamteamer:listing:begin (generated — do not edit inside this block) -->",
+      "<!-- dreamteamer:listing:end -->",
+    ]) {
+      const { err } = compiledWith(`1. A rule.\n2. The listing sits inside ${marker}.\n`)
+      assert.ok(err, "compile must refuse")
+      assert.match(err, /DREAMTEAMER\.md:2:/)
+      assert.match(err, /the listing block/)
+    }
+  })
+
   // ⚠ THE GUARD MUST NOT BE OVER-BROAD. Writing a rule ABOUT the generated block is the whole point
   // of the file, and only the LITERAL marker text is a problem — prose that describes it is not.
   test("prose that merely mentions the block compiles, and the block is stable across compiles", () => {

@@ -4,7 +4,6 @@ import { load } from "../../lib/yaml.ts"
 import type { Descriptor, Entry } from "../../types.ts"
 import { flat } from "./harnessMarkers.ts"
 import type { CollectionRow } from "./types.ts"
-import { writeLine } from "./writeLine.ts"
 
 /**
  * collection name -> description / use_when / whether it is a schema-ops collection, read from the
@@ -43,7 +42,6 @@ export function buildCollectionsIndex(entries: Map<string, Entry>): CollectionRo
       sensitiveFields: Object.entries(fieldsOf(d))
         .filter(([, f]) => f.sensitive === true)
         .map(([k]) => k),
-      write: writeLine(d),
     })
   }
   return index.sort((a, b) => a.name.localeCompare(b.name))

@@ -2,6 +2,7 @@ import Ajv from "ajv"
 import addFormats from "ajv-formats"
 import path from "node:path"
 import { targetsOf } from "../../record/descriptor.ts"
+import { COLLECTION_LINE_CAP, collectionLineLength } from "../../record/collectionLine.ts"
 import { baseNameOf, defaultStoragePath, inflects, namespaceOf } from "../../record/namespace.ts"
 import { patternRe } from "../../record/records.ts"
 import { renderTemplate } from "../../workspace/renderTemplate.ts"
@@ -466,8 +467,13 @@ export function compileCollections(ctx: CollectionsContext): {
     const recordTitle = authored.record_title ?? `{{ ${probe ?? "id"} }}`
 
     if (!runtime && !String(authored.description ?? "").trim())
+      warn(`⚠ collection ${name} has no description — it renders as a bare name in the listing every session loads`)
+    // warned here, a violation in `dt check`: a refused compile would leave a workspace whose installed
+    // modules are over the cap with no runtime at all
+    const lineLength = collectionLineLength(authored)
+    if (lineLength > COLLECTION_LINE_CAP)
       warn(
-        `⚠ collection ${name} has no description — it renders as a bare name in the orientation block every session loads`
+        `⚠ collection ${name}: description and use_when are ${lineLength} characters together, over ${COLLECTION_LINE_CAP} — they are its one line in every agent file, and dt check fails on it. Say what a record is and when to come here; how to write one belongs in a field's description`
       )
     if (authored.use_when && paraphrases(authored.description, authored.use_when))
       warn(

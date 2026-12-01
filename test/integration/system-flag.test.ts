@@ -77,7 +77,8 @@ describe("the internal partition", () => {
 })
 
 describe("the generated block", () => {
-  const block = ws => /<!-- dreamteamer:begin[\s\S]*?dreamteamer:end -->/.exec(readFile(ws.root, "CLAUDE.md"))[0]
+  const block = ws =>
+    /<!-- dreamteamer:listing:begin[\s\S]*?dreamteamer:listing:end -->/.exec(readFile(ws.root, "CLAUDE.md"))[0]
   /** The block cut at each `**heading**` paragraph — the system section, then one per module. */
   const sections = b => b.split(/\n(?=\*\*)/).filter(s => s.startsWith("**"))
   const systemSection = b => sections(b).find(s => s.startsWith("**System collections**"))
@@ -144,7 +145,7 @@ describe("the generated block", () => {
 })
 
 describe("a module that ships only extension verbs still heads its own group", () => {
-  test("its heading carries its description and a verbs: line", () => {
+  test("its heading carries its description, and no verbs: line — `dt help` lists an extension's verbs", () => {
     const ws = workspace({ compile: false })
     const dir = path.join(ws.root, "node_modules", "@kits", "serve-kit")
     fs.mkdirSync(dir, { recursive: true })
@@ -165,9 +166,14 @@ describe("a module that ships only extension verbs still heads its own group", (
     fs.writeFileSync(pkgFile, JSON.stringify({ ...pkg, dependencies: { ...pkg.dependencies, "@kits/serve-kit": "*" } }))
     const r = dt(ws.root, "compile")
     assert.equal(r.code, 0, r.stderr)
+    const listing = /<!-- dreamteamer:listing:begin[\s\S]*?dreamteamer:listing:end -->/.exec(
+      readFile(ws.root, "CLAUDE.md")
+    )[0]
     assert.match(
-      /<!-- dreamteamer:begin[\s\S]*?dreamteamer:end -->/.exec(readFile(ws.root, "CLAUDE.md"))[0],
-      /^\*\*[^*]+\*\* \(`serve-kit` · node_modules\/@kits\/serve-kit\) — Serves the workspace over HTTP\.\n {2}verbs: dt ping · dt serve$/m
+      listing,
+      /^\*\*[^*]+\*\* \(`serve-kit` · node_modules\/@kits\/serve-kit\) — Serves the workspace over HTTP\.$/m
     )
+    assert.doesNotMatch(listing, /verbs: |dt ping/)
+    assert.match(listing, /`dt help` lists the verbs an extension adds/)
   })
 })

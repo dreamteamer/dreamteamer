@@ -4,8 +4,9 @@ import addFormats from "ajv-formats"
 import fs from "node:fs"
 import { isStale } from "./isStale.ts"
 import { symlinkedChildRoots } from "./symlinkedChildRoots.ts"
+import { COLLECTION_LINE_CAP, collectionLineLength } from "../record/collectionLine.ts"
 import { collectRefFields } from "../record/collectRefFields.ts"
-import { bodyFieldOf, fieldsOf, idsOf, jsonSchemaOf, unresolvedPeersOf } from "../record/descriptor.ts"
+import { bodyFieldOf, fieldsOf, idsOf, jsonSchemaOf, moduleOf, unresolvedPeersOf } from "../record/descriptor.ts"
 import { expectedMirrors } from "../record/expectedMirrors.ts"
 import { sees } from "../record/sees.ts"
 import { valuesAt } from "../record/valuesAt.ts"
@@ -27,7 +28,7 @@ import type { ExportRefs, Relation } from "../record/types.ts"
 import { walk } from "../lib/walk.ts"
 import { exportsFacts } from "../runtime/exportsFacts.ts"
 import { loadDescriptors } from "../runtime/loadDescriptors.ts"
-import { namespaces as compiledNamespaces, runtimeDir } from "../runtime/runtime.ts"
+import { namespaces as compiledNamespaces, readManifest, runtimeDir } from "../runtime/runtime.ts"
 import { NO_RUNTIME } from "../runtime/consts.ts"
 import type { Descriptor } from "../types.ts"
 import { readNavDoc, validateNavDoc, NavDocError } from "../record/nav.ts"
@@ -76,9 +77,25 @@ export function check(
   // per indexed file: the repo that holds it (mirrors are expected per repo)
   const fileRepo = new Map<string, string>()
   const notes = new Map() // key -> note, printed once
+  // a module an installed PACKAGE ships cannot be shortened here — its line is fixed by updating it
+  // (a descriptor names its module by id, the package name without its scope)
+  const packaged = new Map(
+    (readManifest(root)?.modules ?? [])
+      .filter(m => m.channel === "npm")
+      .map(m => [m.name.replace(/^@[^/]+\//, ""), m.name])
+  )
   for (const [name, d] of descriptors) {
     const ids = new Map()
     index.set(name, ids)
+    // the collection's one line in every agent file (src/record/collectionLine.ts)
+    const lineLength = collectionLineLength(d)
+    if (lineLength > COLLECTION_LINE_CAP) {
+      const owner = moduleOf(d) ?? ""
+      violations.push({
+        file: path.join(path.relative(root, RUNTIME), "collections", `${name}.collection.yaml`),
+        msg: `collection "${name}": description and use_when are ${lineLength} characters together, over ${COLLECTION_LINE_CAP} — they are its one line in every agent file. ${packaged.has(owner) ? `It is shipped by ${packaged.get(owner)}: update that module` : "Shorten them in its source; how to write a record belongs in a field's description"}.`,
+      })
+    }
     const claim = (id: string, f: string, repo: string): boolean => {
       if (ids.has(id)) {
         violations.push({

@@ -6,10 +6,9 @@
 # listable with no code written for any of them.
 name: modules
 record_title: '{{ name }}'
-description: A module this workspace compiled — where its sources sit, what it declares, and the modules and collections it reaches.
+description: 'A module this workspace compiled: where its sources sit, what it declares.'
 use_when: >-
-  asked which module ships a collection, what a module depends on, or where its sources live — read
-  here; a record is projected from the module's package.json, so change the package, not the record
+  asked which module ships a collection, what one depends on or where its sources are.
 internal: true
 storage:
   path: modules
@@ -21,7 +20,7 @@ fields:
   name:
     type: string
     required: true
-    description: The module's package name, verbatim — `@dreamteamer/crm`, `acme-workspace`.
+    description: The module's package name, verbatim — `@dreamteamer/crm`, `acme-workspace`. A record here is projected from the module's package.json, so change the package, not the record.
   title:
     type: string
     description: What to CALL this module — `dreamteamer.title` in its package.json, else derived from the id. Authored where deriving cannot know an acronym (`crm` → `CRM`).
@@ -50,11 +49,11 @@ fields:
   bin:
     type: string
     many: true
-    description: The module's runnable entry points — every file under its `bin/`, module-relative. Rendered into the orientation block as the pointer that a procedure is a script here.
+    description: The module's runnable entry points — every file under its `bin/`, module-relative.
   scripts:
     type: string
     many: true
-    description: The scripts the module runs by NAME — the keys of `dreamteamer.scripts` in its package.json, each run as `dt run <module> <name>`. Rendered into the orientation block beside `bin`.
+    description: The scripts the module runs by NAME — the keys of `dreamteamer.scripts` in its package.json, each run as `dt run <module> <name>`. `dt run <module>` lists them.
   owns_data:
     type: boolean
     description: The module keeps its records in its OWN clone rather than this workspace's data/ — a write there commits in that repo, and a rename spanning both is two commits.

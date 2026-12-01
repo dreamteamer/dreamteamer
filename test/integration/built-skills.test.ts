@@ -169,14 +169,15 @@ describe("dreamteamer.skills — the edges", () => {
     assert.match(compileError(ws) ?? "", /dreamteamer\.skills belongs to a module package, not the workspace/)
   })
 
-  test("the skill counts toward compile's summary, and the orientation lists it under its module", () => {
+  test("the skill counts toward compile's summary, and reaches the mirror the harness lists skills from", () => {
     const { ws } = modulesCopy()
     const { stdout } = compileQuietly(ws)
     const withKey = Number(/(\d+) skills/.exec(stdout.join("\n"))?.[1])
     const { ws: plain } = modulesCopy({ declare: false, built: false, plainJs: true })
     const without = Number(/(\d+) skills/.exec(compileQuietly(plain).stdout.join("\n"))?.[1])
     assert.equal(withKey, without, "the built skill counts exactly as a source one does")
-    assert.match(readFile(ws.root, "AGENTS.md") ?? "", /skills: [^\n]*greet/)
+    assert.ok(fs.readdirSync(path.join(ws.root, ".agents/skills")).some(d => d.includes("greet")))
+    assert.doesNotMatch(readFile(ws.root, "AGENTS.md") ?? "", /^ {2}skills: /m, "no per-module skills line")
   })
 
   test("staleness watches the build folder: a rebuilt skill is stale, an edit to the unbuilt source is not", () => {

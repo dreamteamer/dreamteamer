@@ -2,10 +2,9 @@
 # descriptor, so its own shape is stated in the vocabulary it contributes.
 name: mixins
 record_title: '{{ name }}'
-description: A partial descriptor merged into every collection that lists it in `mixins` — shared fields, and where it says so storage, id and display.
+description: A partial descriptor merged into every collection that lists it in `mixins`.
 use_when: >-
-  several collections in one module need the same fields (provenance, a dated document's id shape) —
-  write them once here and list the mixin, rather than restating the fields in every descriptor
+  several collections in one module need the same fields: write them once here.
 internal: true
 storage:
   path: mixins

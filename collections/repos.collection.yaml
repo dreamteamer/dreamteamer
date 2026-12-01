@@ -1,11 +1,8 @@
 name: repos
 record_title: '{{ name }}'
-description: A git repository this workspace knows about — where it lives and how a working tree is materialized on demand.
+description: A git repository this workspace knows about, and where its clone lives.
 use_when: >-
-  a repository this workspace depends on is named — its own engine or extension clone, a client's
-  repo — read the record here for WHERE it lives (`path`, a `${env:…}` variable `dt resolve` renders
-  per machine) before assuming a path or concluding a clone is unreachable; `dt status` reports
-  each one and `dt install repos/<id>` materializes it
+  a repository is named: read its `path` here before assuming one or calling it missing.
 # Owns CLONE LIFECYCLE ONLY — a repo record never contributes schema, skills or UI (that is what a
 # module is, under modules/<id>/ or pinned in package.json, because modules must be installable
 # BEFORE compile can run). Working trees are materialized on demand, never as part of making a
@@ -30,7 +27,7 @@ fields:
     type: string
     required: true
     title: URL
-    description: The git remote to clone from.
+    description: The git remote to clone from. `dt status` reports each repo and `dt install repos/<id>` clones it.
   ref:
     type: string
     default: main

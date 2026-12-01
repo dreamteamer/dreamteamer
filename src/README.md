@@ -319,12 +319,14 @@ appends. The library's integer-part-with-magnitude-head keeps that at 4.
 
 ## harnesses
 
-Files: [doctor/consts.ts](doctor/consts.ts) · [compile/lib/buildCollectionsIndex.ts](compile/lib/buildCollectionsIndex.ts) · [compile/lib/buildModulesIndex.ts](compile/lib/buildModulesIndex.ts) · [compile/lib/harnessMarkers.ts](compile/lib/harnessMarkers.ts) · [compile/lib/renderContributions.ts](compile/lib/renderContributions.ts) · [compile/lib/runHarnessAdapters.ts](compile/lib/runHarnessAdapters.ts) · [workspace/types.ts](workspace/types.ts) · [compile/lib/writeLine.ts](compile/lib/writeLine.ts)
+Files: [doctor/consts.ts](doctor/consts.ts) · [compile/lib/buildCollectionsIndex.ts](compile/lib/buildCollectionsIndex.ts) · [record/collectionLine.ts](record/collectionLine.ts) · [compile/lib/buildModulesIndex.ts](compile/lib/buildModulesIndex.ts) · [compile/lib/harnessMarkers.ts](compile/lib/harnessMarkers.ts) · [compile/lib/renderContributions.ts](compile/lib/renderContributions.ts) · [compile/lib/runHarnessAdapters.ts](compile/lib/runHarnessAdapters.ts) · [workspace/types.ts](workspace/types.ts)
 
 harness adapters — one thin stage per harness, dispatched from compile over the same
 compiled entries. the superpowers lesson, kept deliberately: CONTENT NEVER FORKS PER
-HARNESS — skills copy verbatim (+stamp), every root file gets the same managed
-orientation block; only the injection points differ per harness:
+HARNESS — skills copy verbatim (+stamp), every root file gets the same three managed
+blocks in the same order (orientation paragraph · the operator's DREAMTEAMER.md · the
+listing, one line per collection); only the injection points differ per harness, and the
+skills index is printed only where a harness does not list skills itself (cursor):
   claude-code → .claude/{skills,agents,commands} + CLAUDE.md block  (native everything)
   codex       → AGENTS.md block + .agents/skills mirror             (~/.codex reads AGENTS.md)
   pi          → AGENTS.md block + .agents/skills mirror             (pi auto-discovers .agents/skills)

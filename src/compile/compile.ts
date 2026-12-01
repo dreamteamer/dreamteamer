@@ -34,7 +34,7 @@ import { bindingErrors } from "./lib/bindingErrors.ts"
 import { compileCollections } from "./lib/compileCollections.ts"
 import { discoverModules } from "../workspace/discoverModules.ts"
 import { excludedFromKind } from "../extensions/extensions.ts"
-import { BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END } from "./consts.ts"
+import { BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END, LISTING_BEGIN, LISTING_END } from "./consts.ts"
 import { overlayView } from "./lib/overlayView.ts"
 import { renderContributions } from "./lib/renderContributions.ts"
 import { repoRootOf } from "../lib/git/repoRootOf.ts"
@@ -1609,6 +1609,8 @@ const MANAGED_MARKERS = [
   ["the orientation block", END],
   ["the instructions block", INSTRUCTIONS_BEGIN],
   ["the instructions block", INSTRUCTIONS_END],
+  ["the listing block", LISTING_BEGIN],
+  ["the listing block", LISTING_END],
 ]
 
 function refuseManagedMarkers(text: string, srcPath: string): void {

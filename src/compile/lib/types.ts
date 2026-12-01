@@ -6,7 +6,7 @@ export interface HarnessOut {
   summary?: string
 }
 
-export type CollectionRow = HarnessContext["collections"][number] & { useWhen: string; write: string }
+export type CollectionRow = HarnessContext["collections"][number] & { useWhen: string }
 
 export type ModuleRow = HarnessContext["modules"][number] & {
   namespaces: string[]
