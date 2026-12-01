@@ -115,7 +115,9 @@ if (flag("changed")) {
 // CI runs the suite as n jobs per Node version, each `--shard=i/n`: every job plans the same split from the
 // committed seconds and runs its own part. scripts/test-shards.ts says why seconds and not file counts.
 const shardSpec = value("shard")
-if (shardSpec) {
+// With no files at all there is nothing to split: fall through to the "no test files" failure below, so six
+// green shards can never mean an empty suite.
+if (shardSpec && files.length) {
   let spec
   try {
     spec = parseShard(shardSpec)

@@ -179,4 +179,11 @@ describe("--shard splits the files across CI jobs", () => {
     assert.match(r.stderr, /--shard=3\/2: expected --shard=<i>\/<n>/)
     assert.doesNotMatch(r.stdout, /passed/)
   })
+
+  test("a sharded run that finds no test files at all fails, as an unsharded one does", () => {
+    const s = scratch()
+    const r = runner(s, "--shard=1/2", "--only=no-such-file")
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stderr, /no test files match --only=no-such-file/)
+  })
 })

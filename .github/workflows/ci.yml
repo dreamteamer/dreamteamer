@@ -56,7 +56,7 @@ jobs:
         run: npm run smoke
 
   # The whole suite on node 22 and on node 24, each split into shards balanced on the seconds every file took
-  # (scripts/test-shards.ts): one 6-7 minute job per version became three of about two and a half (cr-release-002).
+  # (scripts/test-shards.ts): one 6-7 minute job per version became four of about three (cr-release-002).
   # Every job plans the same split from scripts/test-timings.json, so each file runs once per version. Each shard
   # uploads what its files took; `npm run test:timings -- <run id>` folds a run back in. Add a shard here, and
   # raise the denominator with it, when a tests job of a green run passes 4 minutes.
@@ -67,8 +67,8 @@ jobs:
       fail-fast: false
       matrix:
         node: [22, 24]
-        shard: [1, 2, 3]
-    name: node ${{ matrix.node }} · tests ${{ matrix.shard }}/3
+        shard: [1, 2, 3, 4]
+    name: node ${{ matrix.node }} · tests ${{ matrix.shard }}/4
     steps:
       - uses: actions/checkout@v5
 
@@ -81,7 +81,7 @@ jobs:
 
       # the runner builds dist/ itself before tier 2, which drives the real binary
       - name: tests
-        run: npm test -- --shard=${{ matrix.shard }}/3
+        run: npm test -- --shard=${{ matrix.shard }}/4
 
       - uses: actions/upload-artifact@v4
         if: always()
