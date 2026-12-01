@@ -98,8 +98,11 @@ jobs:
       - name: first-run smoke
         run: npm run smoke
 
-      # Discovery only: what else the suite says about Windows. Not a gate.
+      # Discovery only: what else the suite says about Windows. Not a gate, so not on a pull request: there it held
+      # the run open three to six minutes after every gate had answered (9m of suite on run 46316841112). It runs on
+      # the push to main, where nobody waits on it.
       - name: suite (informational)
+        if: github.event_name == 'push'
         continue-on-error: true
         timeout-minutes: 12
         run: npm test
