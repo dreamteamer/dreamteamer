@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
   id-token: write # required for npm provenance
+  actions: read # to ask whether ci.yml already passed on the tagged commit
 
 jobs:
   publish:
@@ -101,6 +102,27 @@ jobs:
           fi
 
 
+      # The suite already ran on this exact commit when it reached main: ci.yml, on node 22 and 24. Running it again
+      # here repeated ten minutes of a release (579s on run 46317881483) to prove what that run proved. So the steps
+      # that ci.yml runs are skipped when ci.yml has a green push run on main at this very commit; with none (the
+      # tag is on a commit main moved past before its run ended, the run failed, or the question itself fails) they
+      # run here as before. The leak gate above, the version check, the smoke test and the publish always run.
+      - name: did ci.yml already pass on this commit on main?
+        id: ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          sha=$(git rev-parse HEAD)
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&branch=main&event=push&status=success" --jq '.total_count' 2>/dev/null || echo 0)
+          if [ "${n:-0}" -gt 0 ] 2>/dev/null; then
+            echo "passed=true" >> "$GITHUB_OUTPUT"
+            echo "✔ ci.yml passed on $sha on main: layers, budgets, types, lint, format and the suite are not run again"
+          else
+            echo "passed=false" >> "$GITHUB_OUTPUT"
+            echo "ci.yml has no green push run on main at $sha: every gate runs here"
+          fi
+
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -120,22 +142,28 @@ jobs:
           [ "$TAG" = "$PKG" ] || { echo "::error::tag $TAG does not match package.json $PKG"; exit 1; }
 
       - name: layer direction
+        if: steps.ci.outputs.passed != 'true'
         run: npm run layers
 
       - name: size budgets
+        if: steps.ci.outputs.passed != 'true'
         run: npm run metrics:check
 
       - name: types
+        if: steps.ci.outputs.passed != 'true'
         run: npm run typecheck
 
       - name: lint
+        if: steps.ci.outputs.passed != 'true'
         run: npm run lint
 
       - name: format
+        if: steps.ci.outputs.passed != 'true'
         run: npm run format:check
 
       # A release must not be able to ship what CI would have rejected.
       - name: tests
+        if: steps.ci.outputs.passed != 'true'
         run: npm test
 
       # The first sixty seconds of a new user's life, against the packed tarball (the script says why).
