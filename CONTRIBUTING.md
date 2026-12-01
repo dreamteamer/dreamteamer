@@ -39,6 +39,8 @@ npm test -- --failed         # after a red run: only what failed
 npm test -- --unit           # tier 1 only: pure functions, no fs, no git
 npm test -- --only=namespace # one file
 npm test -- --clean          # discard the cached tier-2 fixture and rebuild it
+npm test -- --shard=2/3      # one of 3 shards balanced on scripts/test-timings.json (what CI runs)
+npm run test:timings -- <id> # fold a ci.yml run's measured seconds into scripts/test-timings.json
 ```
 
 The full suite runs once before a commit, not after every edit. A full pass is remembered for the exact

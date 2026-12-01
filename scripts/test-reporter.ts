@@ -14,6 +14,9 @@ import { inspect } from "node:util"
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 const FAILED_FILE = join(ROOT, "test", ".tmp", "last-failed.json")
+// The seconds each file of THIS run took — what CI uploads per shard and `npm run test:timings` folds into
+// scripts/test-timings.json, the weights `--shard` balances on (scripts/test-shards.ts).
+const TIMINGS_OUT = join(ROOT, "test", ".tmp", "timings.json")
 
 const GREEN = "\x1b[32m"
 const RED = "\x1b[31m"
@@ -29,6 +32,7 @@ type EventData = {
   skip?: unknown
   todo?: unknown
   details?: { type?: string; error?: unknown }
+  duration_ms?: number
 }
 type ReporterEvent = { type: string; data?: EventData }
 
@@ -38,12 +42,20 @@ export default async function* reporter(source: AsyncIterable<ReporterEvent>): A
   const failures: EventData[] = []
   let started: number | undefined
   const ran = new Set<string>()
+  // Per file: the seconds its own process reports in its `test:summary` (node:test sends one per file, hooks
+  // included). Not arrival times: a concurrent run holds each file's events back to print them in order.
+  const seconds = new Map<string, number>()
 
   for await (const event of source) {
     // `describe` blocks emit pass/fail events too; counting them would inflate the numbers and,
     // worse, report a suite-level failure as a second unexplained failure beside the real one.
     const isSuite = event.data?.details?.type === "suite"
-    if (event.data?.file) ran.add(relative(ROOT, event.data.file))
+    if (event.data?.file) {
+      const rel = relative(ROOT, event.data.file)
+      ran.add(rel)
+      if (event.type === "test:summary" && typeof event.data.duration_ms === "number")
+        seconds.set(rel, event.data.duration_ms / 1000)
+    }
     switch (event.type) {
       case "test:start":
         started ??= Date.now()
@@ -101,12 +113,24 @@ export default async function* reporter(source: AsyncIterable<ReporterEvent>): A
   }
 
   rememberFailures(ran, new Set(failures.filter(f => f.file).map(f => relative(ROOT, f.file))))
+  writeTimings(seconds)
 
   const head = failures.length ? `${RED}✖ ${failures.length} failed${OFF}` : `${GREEN}✔ all passed${OFF}`
   yield (
     `${head}  ${DIM}${passed}/${total} passed` +
     `${skipped ? `, ${skipped} skipped` : ""} in ${(ms / 1000).toFixed(1)}s${OFF}\n`
   )
+}
+
+function writeTimings(seconds: Map<string, number>): void {
+  const out: Record<string, number> = {}
+  for (const [f, s] of [...seconds].sort(([a], [b]) => (a < b ? -1 : 1))) out[f] = Math.round(s * 10) / 10
+  try {
+    mkdirSync(dirname(TIMINGS_OUT), { recursive: true })
+    writeFileSync(TIMINGS_OUT, JSON.stringify(out, null, "\t") + "\n")
+  } catch {
+    /* a read-only checkout still gets its report */
+  }
 }
 
 // What `npm test -- --failed` reruns, and what `--changed` always includes. A file leaves the list only
