@@ -45,8 +45,10 @@ duplicate beside it is worse than the gap.
 
 How a skill is found differs by harness, and both routes run through the same line. claude-code
 discovers skills natively — the harness reads each description and offers the skill when it
-matches. Every other harness gets the descriptions compiled into the generated orientation block
-(`AGENTS.md`, `GEMINI.md`, `.cursor/rules/…`) as a trigger index. Two consequences: the description
+matches. Codex, Pi and Gemini CLI do the same from the `.agents/skills/` mirror compile writes, so
+`AGENTS.md` and `GEMINI.md` only say where the skills are; the Cursor rule (`.cursor/rules/…`)
+still carries every description as a trigger index, because not every Cursor surface is documented
+to read a project's `.agents/skills/`. Two consequences: the description
 travels into every harness file (one line, third person, nothing sensitive), and it is the **only**
 thing any session sees before deciding to load.
 

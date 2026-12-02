@@ -231,16 +231,18 @@ describe("a v2 command-binding", () => {
     assert.equal(state("fever"), "done")
   })
 
-  test("the orientation block renders both gates", () => {
+  test("the listing names the bound collection on its VERBS line and prints no gate", () => {
     const w = clinic({ bindings: { "prescribe--visits": PRESCRIBE } })
     assert.equal(dt(w.root, "compile").code, 0)
+    const text = readFile(w.root, "CLAUDE.md")
     assert.match(
-      readFile(w.root, "CLAUDE.md"),
-      /- health\/visits — \/prescribe \(available when: status=seen · done when: prescribed=true\)/
+      text,
+      /^VERBS — `dt next <collection>\[\/<id>\]` names the commands bound to a record[^\n]*Collections with bound commands: health\/visits\.$/m
     )
+    assert.doesNotMatch(text, /available when|done when|\/prescribe \(/)
   })
 
-  test("an _and and an _or gate render as conditions, never as [object Object]", () => {
+  test("an _and and an _or gate compile, and nothing of them is printed in the listing", () => {
     const gated = {
       ...PRESCRIBE,
       available_when: {
@@ -250,8 +252,8 @@ describe("a v2 command-binding", () => {
     const w = clinic({ bindings: { "prescribe--visits": gated } })
     assert.equal(dt(w.root, "compile").code, 0)
     const text = readFile(w.root, "CLAUDE.md")
-    assert.match(text, /available when: status=seen, \(kind=intake or kind=follow-up\)/)
-    assert.doesNotMatch(text, /object Object/)
+    assert.match(text, /Collections with bound commands: health\/visits\./)
+    assert.doesNotMatch(text, /object Object|available when|kind=intake/)
   })
 
   test("a v1 binding is refused with the converter command", () => {

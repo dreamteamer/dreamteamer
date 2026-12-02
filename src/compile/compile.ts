@@ -34,7 +34,7 @@ import { bindingErrors } from "./lib/bindingErrors.ts"
 import { compileCollections } from "./lib/compileCollections.ts"
 import { discoverModules } from "../workspace/discoverModules.ts"
 import { excludedFromKind } from "../extensions/extensions.ts"
-import { BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END } from "./consts.ts"
+import { BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END, LISTING_BEGIN, LISTING_END } from "./consts.ts"
 import { overlayView } from "./lib/overlayView.ts"
 import { renderContributions } from "./lib/renderContributions.ts"
 import { repoRootOf } from "../lib/git/repoRootOf.ts"
@@ -1034,9 +1034,7 @@ export function compile(ws: Workspace): 0 {
       )
     if (doc.name !== m[1]) fail(`${entry.sources[0].path}: name "${doc.name}" must equal the file's id "${m[1]}"`)
     if (!String(doc.description ?? "").trim())
-      console.warn(
-        `⚠ mixin ${m[1]} has no description — it renders as a bare name in the orientation block every session loads`
-      )
+      console.warn(`⚠ mixin ${m[1]} has no description — it renders as a bare name in the listing every session loads`)
     mixinDocs.set(m[1], { ...doc, src: entry.sources[0] })
   }
 
@@ -1187,11 +1185,11 @@ export function compile(ws: Workspace): 0 {
     // should not be: a module is the only place that knows.
     const description = [mpkg.description, pkg.description].find(s => typeof s === "string" && s.trim())
     // A module with no sentence renders as a bare title at the head of its section in the
-    // orientation block — the one place a session learns what an AREA of the workspace is for.
+    // listing — the one place a session learns what an AREA of the workspace is for.
     // Same shape as the per-collection warning: non-blocking, named per offender.
     if (!description)
       console.warn(
-        `⚠ module ${source.name} has no description — set "description" in its package.json; it heads its own section in the orientation block every session loads`
+        `⚠ module ${source.name} has no description — set "description" in its package.json; it heads its own section in the listing every session loads`
       )
     const record = {
       name: source.name,
@@ -1207,9 +1205,9 @@ export function compile(ws: Workspace): 0 {
       location: locationOf(source, root),
       path: rel(source.root) || ".",
       // The module's RUNNABLE entry points — `bin/<file>`, the folder NON_SOURCE_DIRS waves through.
-      // Skills and commands render into the orientation block; a module whose procedure is a
-      // script did not, so a session planned `dt add` writes the tooling forbids. This is the
-      // POINTER that the procedure exists, never its arguments — those stay in the skill.
+      // A module whose procedure is a script has no skill or command to say so. This is the
+      // POINTER that the procedure exists (on the module record; `dt run <module>` prints the
+      // scripts), never its arguments — those stay in the skill.
       ...(binEntries(source.root).length ? { bin: binEntries(source.root) } : {}),
       // ...and the scripts it runs BY NAME (`dt run <id> <name>`), the pointer that survives a module
       // moving its code into dist/ — where `bin/` no longer exists to be listed.
@@ -1609,6 +1607,8 @@ const MANAGED_MARKERS = [
   ["the orientation block", END],
   ["the instructions block", INSTRUCTIONS_BEGIN],
   ["the instructions block", INSTRUCTIONS_END],
+  ["the listing block", LISTING_BEGIN],
+  ["the listing block", LISTING_END],
 ]
 
 function refuseManagedMarkers(text: string, srcPath: string): void {

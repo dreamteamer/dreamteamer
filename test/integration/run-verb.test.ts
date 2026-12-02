@@ -171,10 +171,11 @@ describe("dt run", () => {
     assert.match(dt(root, "run", "tools").stdout, /\(modules\/tools\)/)
   })
 
-  test("compile projects the scripts into the orientation as dt run lines, and refuses a bad shape", () => {
+  test("compile projects the scripts onto the module record, not into the listing, and refuses a bad shape", () => {
     const { root, ws, at } = withTools()
     assert.equal(compileQuietly(ws).code, 0)
-    assert.match(readFile(root, "CLAUDE.md") ?? "", /runs: dt run tools die · dt run tools exit · dt run tools report/)
+    assert.doesNotMatch(readFile(root, "CLAUDE.md") ?? "", /runs: |dt run tools/, "`dt run tools` prints them")
+    assert.match(readFile(root, "CLAUDE.md") ?? "", /`dt run <module>` lists a module's scripts/)
     assert.match(
       readFile(root, ".dreamteamer/modules/tools.module.yaml") ?? "",
       /scripts:\n\s+- die\n\s+- exit\n\s+- report/

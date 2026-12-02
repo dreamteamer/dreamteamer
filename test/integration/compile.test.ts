@@ -545,7 +545,7 @@ describe("the orientation block names the workspace", () => {
       collections: { widgets: simpleCollection({ description: "a widget", storage: { suffix: "widget" } }) },
     })
     const block = readFile(ws.root, "CLAUDE.md")
-    assert.match(block, /^- widgets — a widget$/m)
+    assert.match(block, /^- widgets — a widget\.$/m)
     // ⚠ ASSERTED ON THE TWO FACTS, not on the sentence byte-for-byte: pinning the wording of a
     // generated line makes every reword a fixture edit.
     assert.match(block, /System collections\*\* — the SAME verbs/)
@@ -560,7 +560,7 @@ describe("the orientation block names the workspace", () => {
     )
   })
 
-  test("use_when renders as an indented clause, and its absence renders nothing", () => {
+  test("a collection is ONE line: use_when follows the description after `Use when`, and its absence adds nothing", () => {
     const ws = workspace({
       collections: {
         gadgets: simpleCollection({
@@ -572,8 +572,9 @@ describe("the orientation block names the workspace", () => {
       },
     })
     const block = readFile(ws.root, "CLAUDE.md")
-    assert.match(block, /^ {4}use when: you need a gadget$/m)
-    assert.doesNotMatch(block, /^- widgets — a widget\n {4}use when:/m, "no empty clause where none was authored")
+    assert.match(block, /^- gadgets — a gadget\. Use when you need a gadget$/m)
+    assert.match(block, /^- widgets — a widget\.$/m, "no empty clause where none was authored")
+    assert.doesNotMatch(block, /^ {4}use when:/m, "use_when is never a second line")
   })
 
   test("the block is byte-stable across two compiles — it lives in a COMMITTED file", () => {
@@ -600,14 +601,22 @@ describe("the orientation block names the workspace", () => {
   // growth and say why, exactly like metrics.json.
   test("a workspace that has added nothing gets a SMALL block", () => {
     const ws = workspace()
-    const block = /<!-- dreamteamer:begin[\s\S]*?dreamteamer:end -->/.exec(readFile(ws.root, "CLAUDE.md"))[0]
-    const n = block.split("\n").length
-    // What the budget holds: the header, the system collections (each with its sentence and its
-    // `use when`, the schema of schemas first), the workspace module with the starter `notes`, and
-    // the two engine mixins. Lower it when the block shrinks rather than leaving slack, or the
-    // budget stops measuring anything. 48 → 49 in 0.42.0: the one-sentence record-report rule, which
-    // is in the block because it must fire on every reply that wrote records (the skill keeps the format).
-    assert.ok(n <= 49, `virgin orientation block is ${n} lines, budget 49`)
+    const text = readFile(ws.root, "CLAUDE.md")
+    const orientation = /<!-- dreamteamer:begin[\s\S]*?dreamteamer:end -->/.exec(text)[0]
+    const listing = /<!-- dreamteamer:listing:begin[\s\S]*?dreamteamer:listing:end -->/.exec(text)[0]
+    const n = orientation.split("\n").length + listing.split("\n").length
+    // What the budget holds, BOTH generated blocks together: the orientation paragraph (with the
+    // one-sentence record-report rule, which must fire on every reply that wrote records), and the
+    // listing — its intro, the system collections one line each (the schema of schemas first), the
+    // workspace module with the starter `notes`, and the two engine mixins. Lower it when the blocks
+    // shrink rather than leaving slack, or the budget stops measuring anything. 49 → 39 when a
+    // collection became one line and the listing got a block of its own.
+    assert.ok(
+      n <= 39,
+      `a virgin workspace's generated blocks are ${n} lines, budget 39 (${Buffer.byteLength(orientation) + Buffer.byteLength(listing)} bytes)`
+    )
+    const bytes = Buffer.byteLength(orientation) + Buffer.byteLength(listing)
+    assert.ok(bytes <= 4600, `a virgin workspace's generated blocks are ${bytes} bytes, budget 4600`)
   })
 })
 
@@ -1274,7 +1283,8 @@ describe("stray source folders under the legacy system/ level", () => {
 // the grouping, the ordering (workspace module first), the fallback for the sentence, and the two
 // warnings that keep a group from rendering as a bare title.
 describe("the orientation block is grouped by module", () => {
-  const blockOf = ws => /<!-- dreamteamer:begin[\s\S]*?dreamteamer:end -->/.exec(readFile(ws.root, "CLAUDE.md"))[0]
+  const blockOf = ws =>
+    /<!-- dreamteamer:listing:begin[\s\S]*?dreamteamer:listing:end -->/.exec(readFile(ws.root, "CLAUDE.md"))[0]
   const skill = (root, mod, id) => {
     fs.mkdirSync(path.join(root, "modules", mod, "skills", id), { recursive: true })
     fs.writeFileSync(
@@ -1299,7 +1309,7 @@ describe("the orientation block is grouped by module", () => {
     const core = at(/^\*\*Core\*\* \(`core` · modules\/core\) — The shared nouns\.$/m)
     const hr = at(/^\*\*Hr\*\* \(`hr` · modules\/hr · namespaces: hr\) — Roles and headcount\.$/m)
     assert.ok(dflt < core && core < hr, "workspace module first, then alphabetical by title")
-    const widgets = at(/^- widgets — a widget$/m)
+    const widgets = at(/^- widgets — a widget\.$/m)
     const people = at(/^- people — A person this workspace knows about\.$/m)
     const positions = at(/^- hr\/positions — An open or filled role\.$/m)
     assert.ok(dflt < widgets && widgets < core, "a workspace collection sits under the workspace module")
@@ -1310,7 +1320,7 @@ describe("the orientation block is grouped by module", () => {
     assert.doesNotMatch(block.slice(dflt), /^- collections —/m)
   })
 
-  test("a module's skills and commands ride on the line under its heading; a module shipping none has no such line", () => {
+  test("a module's skills and commands are NOT listed under its heading — the harness lists them", () => {
     const ws = twoModuleWorkspace({ compile: false })
     skill(ws.root, "hr", "hiring")
     fs.mkdirSync(path.join(ws.root, "modules/hr/commands"), { recursive: true })
@@ -1320,8 +1330,9 @@ describe("the orientation block is grouped by module", () => {
     )
     assert.equal(compileQuietly(ws.ws).code, 0)
     const block = blockOf(ws)
-    assert.match(block, /^\*\*Hr\*\* [^\n]*\n {2}skills: hiring · commands: \/open-role\n- hr\/positions/m)
-    assert.match(block, /^\*\*Core\*\* [^\n]*\n- people/m, "core ships neither, so its collections follow directly")
+    assert.match(block, /^\*\*Hr\*\* [^\n]*\n- hr\/positions/m, "its collections follow its heading directly")
+    assert.doesNotMatch(block, /^ {2}(skills|commands|runs|verbs): /m)
+    assert.doesNotMatch(block, /hiring|open-role/, "neither is named in CLAUDE.md's listing")
   })
 
   test("a command in a folder is namespaced: its id keeps the folder, and every surface types it with a colon", () => {
@@ -1340,8 +1351,12 @@ describe("the orientation block is grouped by module", () => {
     // claude-code reads .claude/commands/<folder>/<name>.md as /<folder>:<name>
     assert.ok(fs.existsSync(path.join(ws.root, ".claude/commands/hr/open-role.md")), "the folder is written through")
     const block = blockOf(ws)
-    assert.match(block, /commands: \/hr:open-role/, "the module line types it with a colon")
-    assert.match(block, /- hr\/positions — \/hr:open-role/, "the bindings section types it with a colon")
+    assert.match(
+      readFile(ws.root, "AGENTS.md"),
+      /^- `\/hr:open-role` — Open a role\.$/m,
+      "the commands list types it with a colon"
+    )
+    assert.match(block, /^VERBS — [^\n]*Collections with bound commands: hr\/positions\.$/m)
     assert.equal(dt(ws.root, "add", "hr/positions", "--name", "Clerk").code, 0)
     const next = JSON.parse(dt(ws.root, "next", "hr/positions/clerk", "--json").stdout).commands[0]
     assert.equal(next.name, "hr/open-role")
@@ -1356,7 +1371,8 @@ describe("the orientation block is grouped by module", () => {
     assert.equal(compileQuietly(ws.ws).code, 0)
     assert.match(
       blockOf(ws),
-      /^\*\*Toolbelt\*\* \(`toolbelt` · modules\/toolbelt\) — Techniques, no nouns\.\n {2}skills: probing$/m
+      /^\*\*Toolbelt\*\* \(`toolbelt` · modules\/toolbelt\) — Techniques, no nouns\.$/m,
+      "its sentence is its whole entry"
     )
   })
 
@@ -1416,14 +1432,14 @@ describe("the orientation block is grouped by module", () => {
 
   // `repos` is an engine collection marked `internal: true`, so it renders in the system section —
   // with its `use when`, which compile carries onto the descriptor — and never as a domain line.
-  test("the engine's own data collection renders its use when in the system section, never as a domain collection", () => {
+  test("the engine's own data collection renders with its use_when in the system section, never as a domain collection", () => {
     const ws = workspace()
     const block = blockOf(ws)
     const dflt = block.indexOf("**Default**")
     assert.ok(dflt > 0, block)
     assert.match(
       block.slice(0, dflt),
-      /^- repos — [^\n]*\n {4}use when: [^\n]*`path`/m,
+      /^- repos — [^\n]* Use when [^\n]*`path`/m,
       "repos and its use when sit with the system collections"
     )
     assert.doesNotMatch(block.slice(dflt), /^- repos — /m, "repos must not render as a domain collection at all")
@@ -1431,7 +1447,7 @@ describe("the orientation block is grouped by module", () => {
     assert.match(d.use_when, /`path`/, "the use_when text is on the compiled descriptor")
   })
 
-  test("a module's bin/ renders as its runnable entry points — the pointer that the procedure is a script here", () => {
+  test("a module's bin/ is on its module record — `dt run <module>` and the record say it, the listing does not", () => {
     const ws = twoModuleWorkspace({ compile: false })
     fs.mkdirSync(path.join(ws.root, "modules/hr/bin/lib"), { recursive: true })
     fs.writeFileSync(path.join(ws.root, "modules/hr/bin/close-month.py"), "#!/usr/bin/env python3\n")
@@ -1439,13 +1455,13 @@ describe("the orientation block is grouped by module", () => {
     fs.writeFileSync(path.join(ws.root, "modules/hr/bin/.keep"), "")
     assert.equal(compileQuietly(ws.ws).code, 0)
     const block = blockOf(ws)
-    assert.match(block, /^\*\*Hr\*\* [^\n]*\n {2}runs: bin\/close-month\.py\n/m)
-    assert.doesNotMatch(block, /helper\.py|\.keep/, "subfolders and dotfiles are not entry points")
+    assert.doesNotMatch(block, /close-month|helper\.py|\.keep/, "no entry point is printed in the listing")
+    assert.match(block, /`dt run <module>` lists a module's scripts/)
     assert.deepEqual(load<any>(readFile(ws.root, ".dreamteamer/modules/hr.module.yaml")).bin, ["bin/close-month.py"])
-    assert.match(block, /^\*\*Core\*\* [^\n]*\n- people/m, "no runs: line where there is no bin/")
+    assert.match(block, /^\*\*Hr\*\* [^\n]*\n- hr\/positions/m, "no runs: line under the heading")
   })
 
-  test("what can REFUSE a write renders as one line — required fields without a default, closed enums with their size, the first example", () => {
+  test("no write line: what can refuse a write is read from the descriptor, never from the listing", () => {
     const ws = workspace({
       collections: {
         widgets: simpleCollection({
@@ -1453,76 +1469,15 @@ describe("the orientation block is grouped by module", () => {
           storage: { suffix: "widget" },
           fields: {
             name: { type: "string", required: true },
-            kind: { type: "string", required: true, enum: Array.from({ length: 40 }, (_, i) => `k${i}`) },
-            stage: { type: "string", required: true, enum: ["draft", "done"], default: "draft" },
-            tags: { type: "string", many: true, examples: ["area:finance", "local-first"] },
+            kind: { type: "string", required: true, enum: ["a", "b"], examples: ["a"] },
             notes: { type: "markdown", body: true },
           },
         }),
       },
     })
-    const block = blockOf(ws)
-    assert.match(
-      block,
-      /^- widgets — a widget\n {4}write: required name · kind; kind enum\(40\) · stage enum\(2\); e\.g\. tags='area:finance'$/m,
-      "a required field WITH a default never refuses, so it is not listed"
-    )
-    assert.match(
-      block,
-      /`write:` line names only what the store REFUSES — required fields that have no\ndefault/,
-      "the convention is stated where the line is read, not left to be inferred"
-    )
-  })
-
-  test("an id-template input with no default is listed as required; with a list, only what every template names", () => {
-    const ws = workspace({
-      collections: {
-        meetings: simpleCollection({
-          description: "a meeting",
-          storage: { suffix: "meeting" },
-          ids: { from: "{{ starts | date }}--{{ room }}--{{ name | slug }}--{{ seq }}" },
-          fields: {
-            name: { type: "string", required: true },
-            starts: { type: "datetime" },
-            room: { type: "string", default: "main" },
-            notes: { type: "markdown", body: true },
-          },
-        }),
-        risks: simpleCollection({
-          description: "a risk",
-          storage: { suffix: "risk" },
-          ids: { from: ["{{ code }}--{{ area }}", "{{ area }}--{{ name | slug }}"] },
-          fields: {
-            name: { type: "string" },
-            code: { type: "string" },
-            area: { type: "string" },
-            notes: { type: "markdown", body: true },
-          },
-        }),
-      },
-    })
-    const block = blockOf(ws)
-    assert.match(
-      block,
-      /^- meetings — a meeting\n {4}write: required name · starts$/m,
-      "a defaulted input and created/now/seq never refuse"
-    )
-    assert.match(block, /^- risks — a risk\n {4}write: required area$/m)
-    assert.equal(ws.dt("add", "meetings", "--name", "Kickoff").code, 1, "the store does refuse what the line names")
-  })
-
-  test("a collection nothing can refuse renders no write line", () => {
-    const ws = workspace({
-      collections: {
-        widgets: simpleCollection({
-          description: "a widget",
-          storage: { suffix: "widget" },
-          ids: { from: "{{ created | date }}-{{ seq }}" },
-          fields: { name: { type: "string" }, notes: { type: "markdown", body: true } },
-        }),
-      },
-    })
-    assert.doesNotMatch(blockOf(ws), /^- widgets — a widget\n {4}write:/m)
+    for (const f of ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursor/rules/dreamteamer.mdc"])
+      assert.doesNotMatch(readFile(ws.root, f), /^ {4}write:|required name|enum\(2\)/m, f)
+    assert.match(blockOf(ws), /read it before writing a kind you have not written this session/)
   })
 
   test("a use_when that restates its description is warned about by name; one that names a situation is not", () => {

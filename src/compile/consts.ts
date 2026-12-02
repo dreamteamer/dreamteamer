@@ -65,6 +65,21 @@ export const INSTRUCTIONS_BEGIN = "<!-- dreamteamer:instructions:begin -->"
 
 export const INSTRUCTIONS_END = "<!-- dreamteamer:instructions:end -->"
 
+/**
+ * The THIRD managed block: the listing of modules and collections, written BELOW the instructions.
+ * It left the orientation block so that the operator's rules sit between the two — a harness that
+ * reads only the head of the file then loses listing, never a rule.
+ */
+export const LISTING_BEGIN = "<!-- dreamteamer:listing:begin (generated — do not edit inside this block) -->"
+
+export const LISTING_END = "<!-- dreamteamer:listing:end -->"
+
+/**
+ * The size past which compile warns about an agent file: 32 KiB, where Codex stops reading
+ * AGENTS.md by default (`project_doc_max_bytes`).
+ */
+export const AGENT_FILE_BYTES = 32768
+
 /** Layout options that take a FIELD, named for the role it plays; and the ones that take a template. */
 export const FIELD_OPTIONS = ["color_by", "group_by", "lanes_by", "start", "end", "lat", "lng"]
 

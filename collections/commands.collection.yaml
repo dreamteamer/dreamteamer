@@ -1,10 +1,8 @@
 name: commands
 record_title: '{{ name }}'
-description: A procedure the operator starts by typing its name after a slash — the entry point, never the procedure itself.
+description: 'A procedure started by typing its name after a slash: the entry, not the steps.'
 use_when: >-
-  a job should start on one typed word, or a chain of jobs should be gated on a record's fields —
-  write the entry here and point it at the skill that owns the steps; if a session should find the
-  job on its own, it is a skill instead
+  a job should start on one typed word, or a chain of jobs is gated on a record.
 internal: true
 storage:
   path: commands
@@ -15,7 +13,7 @@ fields:
   name:
     type: string
     required: true
-    description: The command id — must equal the filename, and is what the operator types after the slash.
+    description: The command id — must equal the filename, and is what the operator types after the slash. If a session should find the job on its own, write a skill instead.
   description:
     type: string
     description: What this command does, in one line. It is the whole entry in the / picker, so write it for someone scanning.

@@ -1,13 +1,24 @@
-// Tier 2 — the root harness files: generated block first, the operator's DREAMTEAMER.md after it,
-// system collections (the schema of schemas first) before any module, and the files gitignored.
-// "As an agent reading CLAUDE.md cold, I meet the schema of schemas before any domain, and the
-// operator's rules after the facts they qualify." Invented names only.
+// Tier 2 — the root harness files: the orientation paragraph first, the operator's DREAMTEAMER.md
+// after it, the listing last — system collections (the schema of schemas first) before any module —
+// and the files gitignored. "As an agent whose harness reads only the head of AGENTS.md, I still
+// read every rule; what I lose is the tail of the listing." Invented names only.
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import { workspace, writeCollection, compileError, compileQuietly, git } from "../helpers/ws.ts"
-import { BEGIN, END, INSTRUCTIONS_BEGIN } from "../../src/compile/consts.ts"
+import { workspace, writeCollection, compileError, compileQuietly, git, readFile } from "../helpers/ws.ts"
+import {
+  BEGIN,
+  END,
+  INSTRUCTIONS_BEGIN,
+  INSTRUCTIONS_END,
+  LISTING_BEGIN,
+  LISTING_END,
+} from "../../src/compile/consts.ts"
+import { MANAGED_BLOCKS } from "../../src/api.ts"
+
+const ROOT_FILES = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"]
+const count = (text: string, needle: string): number => text.split(needle).length - 1
 
 const NOTE = {
   description: "A note.",
@@ -24,27 +35,121 @@ test("a workspace still carrying dreamteamer.md is refused with the rename", () 
   )
 })
 
-test("CLAUDE.md opens with the generated block; the operator text comes only after it", () => {
+test("every agent file reads orientation, then the operator's rules, then the listing", () => {
   const w = workspace({ compile: false })
   writeCollection(w.root, "notes", NOTE)
   fs.writeFileSync(path.join(w.root, "DREAMTEAMER.md"), "OPERATOR RULE: always measure.\n")
   assert.equal(compileError(w.ws), null)
-  const text = fs.readFileSync(path.join(w.root, "CLAUDE.md"), "utf8")
-  assert.equal(
-    text.split("\n").find(l => l.trim()),
-    BEGIN
-  )
-  const end = text.indexOf(END)
-  assert.ok(text.indexOf("OPERATOR RULE") > end, "the rule follows the end marker")
-  assert.ok(text.indexOf(INSTRUCTIONS_BEGIN) > end)
-  assert.equal(text.slice(0, end).includes("OPERATOR RULE"), false)
+  for (const f of ROOT_FILES) {
+    const text = readFile(w.root, f)
+    assert.equal(
+      text.split("\n").find(l => l.trim()),
+      BEGIN,
+      `${f} opens with the orientation block`
+    )
+    const end = text.indexOf(END)
+    const rule = text.indexOf("OPERATOR RULE")
+    const listing = text.indexOf(LISTING_BEGIN)
+    const firstCollection = text.search(/^- collections — /m)
+    assert.ok(end > 0 && rule > end, `${f}: the rule follows the orientation block`)
+    assert.ok(text.indexOf(INSTRUCTIONS_BEGIN) > end && text.indexOf(INSTRUCTIONS_END) < listing, f)
+    assert.ok(listing > rule, `${f}: the listing follows the rule`)
+    assert.ok(firstCollection > listing, `${f}: the first collection line is inside the listing`)
+    assert.doesNotMatch(text.slice(0, end), /^- [a-z]/m, `${f}: the orientation block lists no collection`)
+    assert.match(text.slice(0, end), /read the `using-dreamteamer` skill/, `${f}: orientation says what this is`)
+  }
+  // the cursor rule is written whole: the same order under its frontmatter
+  const mdc = readFile(w.root, ".cursor/rules/dreamteamer.mdc")
+  const [what, rule, first] = [
+    mdc.indexOf("read the `using-dreamteamer` skill"),
+    mdc.indexOf("OPERATOR RULE"),
+    mdc.search(/^- collections — /m),
+  ]
+  assert.ok(what > 0 && what < rule && rule < first, "the cursor rule: orientation, rule, listing")
 })
 
-test("inside the block, collections comes first, then the other system collections, then the modules", () => {
+test("a harness that reads only the first 32,768 bytes reads every rule and loses only listing", () => {
+  const w = workspace({ compile: false })
+  // a listing long enough to push the file well past the cut: 150 collections at the cap
+  for (let i = 0; i < 150; i++)
+    writeCollection(w.root, `things-${i}`, {
+      ...NOTE,
+      description: `Thing number ${i}, ${"padded ".repeat(8)}to a long line.`,
+      use_when: `a thing of kind ${i} turns up and ${"really ".repeat(6)}needs a home.`,
+    })
+  const rules = `RULES-START\n${"A rule that must be read.\n".repeat(600)}RULES-END\n`
+  fs.writeFileSync(path.join(w.root, "DREAMTEAMER.md"), rules)
+  assert.equal(compileError(w.ws), null)
+  const bytes = fs.readFileSync(path.join(w.root, "AGENTS.md"))
+  assert.ok(bytes.length > 32768, `the fixture must pass the cut (${bytes.length})`)
+  const head = bytes.subarray(0, 32768).toString("utf8")
+  assert.ok(head.includes("RULES-START") && head.includes("RULES-END"), "the whole rule text is in the head")
+  assert.ok(head.includes(LISTING_BEGIN) && !head.includes(LISTING_END), "what the cut loses is listing")
+})
+
+test("a file an older engine wrote is reordered by one compile, and the next changes no byte", () => {
+  const w = workspace({ compile: false })
+  writeCollection(w.root, "notes", NOTE)
+  fs.writeFileSync(path.join(w.root, "DREAMTEAMER.md"), "OPERATOR RULE: always measure.\n")
+  // the shape before the listing had a block of its own: listing inside the first block, rules below
+  const old = `${BEGIN}\nold orientation\n- collections — old line\n    use when: old\n${END}\n\n${INSTRUCTIONS_BEGIN}\nOLD RULE\n${INSTRUCTIONS_END}\n\nMY OWN NOTE, kept.\n`
+  for (const f of ROOT_FILES) fs.writeFileSync(path.join(w.root, f), old)
+  assert.equal(compileError(w.ws), null)
+  const first = ROOT_FILES.map(f => readFile(w.root, f))
+  for (const [i, text] of first.entries()) {
+    for (const m of [BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END, LISTING_BEGIN, LISTING_END])
+      assert.equal(count(text, m), 1, `${ROOT_FILES[i]} holds ${m} once`)
+    assert.doesNotMatch(text, /old orientation|old line|OLD RULE|^ {4}use when:/m)
+    assert.ok(text.indexOf(END) < text.indexOf("OPERATOR RULE"))
+    assert.ok(text.indexOf("OPERATOR RULE") < text.indexOf(LISTING_BEGIN))
+    assert.ok(text.trimEnd().endsWith("MY OWN NOTE, kept."), "the operator's own text follows the blocks")
+  }
+  compileQuietly(w.ws)
+  assert.deepEqual(
+    ROOT_FILES.map(f => readFile(w.root, f)),
+    first,
+    "a second compile changes nothing"
+  )
+})
+
+test("with no DREAMTEAMER.md the listing follows the orientation; a harness switched off leaves no block", () => {
+  const w = workspace({ compile: false })
+  writeCollection(w.root, "notes", NOTE)
+  fs.writeFileSync(path.join(w.root, "DREAMTEAMER.md"), "OPERATOR RULE: always measure.\n")
+  compileQuietly(w.ws)
+  fs.rmSync(path.join(w.root, "DREAMTEAMER.md"))
+  compileQuietly(w.ws)
+  const text = readFile(w.root, "AGENTS.md")
+  assert.doesNotMatch(text, /dreamteamer:instructions|OPERATOR RULE/)
+  assert.ok(text.indexOf(END) < text.indexOf(LISTING_BEGIN) && text.indexOf(LISTING_BEGIN) > 0)
+  // GEMINI.md also holds a line of the operator's own; AGENTS.md holds only managed blocks
+  fs.appendFileSync(path.join(w.root, "GEMINI.md"), "\nMY OWN NOTE, kept.\n")
+  const pkgFile = path.join(w.root, "package.json")
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
+  pkg.dreamteamer.harnesses = ["claude-code"]
+  fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, "\t") + "\n")
+  compileQuietly({ root: w.root, pkg })
+  assert.equal(fs.existsSync(path.join(w.root, "AGENTS.md")), false, "a file of blocks alone is removed")
+  assert.equal(readFile(w.root, "GEMINI.md").trim(), "MY OWN NOTE, kept.", "the operator's text is all that stays")
+})
+
+test("the public list of managed blocks names all three, in file order", () => {
+  assert.deepEqual(
+    MANAGED_BLOCKS.map(b => [b.id, b.begin, b.end]),
+    [
+      ["orientation", BEGIN, END],
+      ["instructions", INSTRUCTIONS_BEGIN, INSTRUCTIONS_END],
+      ["listing", LISTING_BEGIN, LISTING_END],
+    ]
+  )
+})
+
+test("inside the listing, collections comes first, then the other system collections, then the modules", () => {
   const w = workspace({ compile: false })
   writeCollection(w.root, "notes", NOTE)
   compileQuietly(w.ws)
-  const block = fs.readFileSync(path.join(w.root, "CLAUDE.md"), "utf8").split(END)[0]
+  const text = fs.readFileSync(path.join(w.root, "CLAUDE.md"), "utf8")
+  const block = text.slice(text.indexOf(LISTING_BEGIN), text.indexOf(LISTING_END))
   const lines = block.split("\n")
   const firstItem = lines.findIndex(l => /^- [a-z]/.test(l))
   assert.match(lines[firstItem], /^- collections — /)

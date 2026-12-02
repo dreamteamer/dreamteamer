@@ -124,7 +124,14 @@ export function firstRunSmoke(tarball: string, version?: string): void {
     dt("compile")
     const claude = fs.readFileSync(path.join(dir, "CLAUDE.md"), "utf8")
     check(/^- memos — /m.test(claude), "✖ memos missing from the CLAUDE.md collections index")
-    check(claude.includes("smoke-skill"), "✖ smoke-skill missing from the CLAUDE.md skills index")
+    // Since cr-dt-009 no agent file indexes a module's skills by name (Claude Code and the .agents/skills
+    // harnesses list them themselves), so the Windows "module listed none of its skills" defect is read
+    // where the harnesses read: the mirrored SKILL.md in both skills folders.
+    check(
+      fs.existsSync(path.join(dir, ".claude", "skills", "smoke-skill", "SKILL.md")) &&
+        fs.existsSync(path.join(dir, ".agents", "skills", "smoke-skill", "SKILL.md")),
+      "✖ smoke-skill not mirrored into .claude/skills and .agents/skills"
+    )
     check(
       fs.existsSync(path.join(dir, ".claude", "skills", "smoke-skill", "references", "more.md")),
       "✖ nested skill file not mirrored"

@@ -4,11 +4,9 @@
 name: ui-views
 title: UI Views
 record_title: '{{ route }}'
-description: A named way to draw a collection, a record or a page — a route, a scope, a filter, and the display keys it changes from the collection's own.
+description: 'A named way to draw a collection, a record or a page: a route, a scope, a filter.'
 use_when: >-
-  a collection needs a second way to be looked at (a board by status, today's rows, a map) — write
-  the view here with only the display keys it changes; the collection's default list and record page
-  are its descriptor's `display`, never a view
+  a collection needs a second way to be looked at: a board, today's rows, a map.
 internal: true
 storage:
   path: ui-views
@@ -46,7 +44,8 @@ fields:
       The display keys this view changes, in the collection's own block — `nav` (title · icon · order),
       `list` (layout · columns · sort · options), `record` (layout · subtitle · badge · color_by ·
       options), `form` (sections). Merged over the collection's display sub-block by sub-block, a key
-      set here winning; a view with no `nav` has no nav entry.
+      set here winning; a view with no `nav` has no nav entry. A collection's default list and record
+      page are its own descriptor's `display`, never a view.
   compiled:
     type: map
     derived: true

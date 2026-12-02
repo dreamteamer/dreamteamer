@@ -9,8 +9,8 @@ What you write is consumed by three readers with different needs: the **operator
 `/` picker, who sees the `description` and `argument-hint` and nothing else; the **session** that
 receives the body verbatim as its turn, and needs instructions, not documentation; and the
 **surfaces** that render bindings — `dt next <ref>`, the editor's Commands tab, and the
-orientation block, which prints every binding's gates so each new session knows the queue exists
-before any skill is loaded.
+listing in every agent file, which names `dt next` and the collections that have bound commands so
+each new session knows the queue exists before any skill is loaded.
 
 | the question | read |
 |---|---|
@@ -44,11 +44,11 @@ the knowing.
 what the operator types. Compile copies the file **verbatim** to `.claude/commands/<name>.md`
 (stamped) — that file is what makes `/<name>` work, and the pass-through frontmatter keys flow
 straight to the harness untouched. Harnesses without native command discovery get a
-`/<name> — description` index in their orientation block instead.
+`/<name> — description` index in their listing instead.
 
 **A folder is a namespace.** `commands/rnd/design.command.md` has the id `rnd/design` (its `name`
 is `rnd/design` too), compiles to `.claude/commands/rnd/design.md`, and is typed `/rnd:design` —
-the spelling the orientation block, the bindings section and `dt next` all use. A binding names it
+the spelling the commands index and `dt next` both use. A binding names it
 `commands/rnd/design`. One folder deep; a family of commands shipped by one module takes its id as
 the folder, so eight lifecycle commands read as one family in the picker.
 
@@ -122,9 +122,8 @@ description: audio present, not yet transcribed
 The keys are closed: `command`, `collection`, `scope`, `available_when`, `done_when`,
 `description`. What a binding buys: `dt next <collection>[/<id>] [--ids a,b] [--json]` answers
 "what can I do with this record right now"; a surface draws the same answer as buttons; and the
-orientation block renders every binding with its gates **literally** (`/transcribe-visit
-(available when: recording_file set · done when: transcript set)`) — so the gate you write is also
-documentation every session reads without loading anything.
+listing in every agent file names the collection among those with bound commands — so a session
+knows to ask `dt next` there, and the gate you write is evaluated per record rather than read by eye.
 
 Each record gets one of three states, evaluated in this order:
 
@@ -177,8 +176,8 @@ records, no job table. The gates only work if the fields they read stay honest:
   field or a proxy a human must remember to set; writing the first one only as a proof leaves every
   record reading `available` forever.
 - **The binding's `description` is the state pair in words** ("audio present, not yet
-  transcribed") — it renders beside the button and in `dt next` output (the orientation block
-  carries the gates themselves), so write it as the answer to "why is this available".
+  transcribed") — it renders beside the button and in `dt next` output, so write it as the answer to
+  "why is this available".
 
 ## the chain — multi-step processes
 

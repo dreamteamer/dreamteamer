@@ -51,7 +51,7 @@ The top-level keys, closed (any other is a compile error naming the list):
 | `title` | the human label; default the title-cased bare name |
 | `singular` | the word the CLI also accepts (`dt add person`); default the inflected bare name, namespace kept. Compile warns when the inflector cannot singularise the name, and refuses two collections answering to one word |
 | `record_title` | how one record is labelled wherever it is referenced — a template; default the first of `title` · `name` · `subject`, else `{{ id }}`. Its first token must be a `string` or `markdown` field: it is what `dt add <collection> "<title>"` fills |
-| `description` · `use_when` | what one record IS (naming the neighbour it is not) · the situations that bring a session here. Both feed the orientation block (`data-modeling.md` §18) |
+| `description` · `use_when` | what one record IS, in one sentence · the situations that bring a session here, as a clause that completes "Use when". Together they are the collection's ONE line in every agent file, held to 160 characters (`dt check` fails over it); how to write a record goes in field descriptions (`data-modeling.md` §18) |
 | `internal` | workspace plumbing, left out of the domain listing — the engine's collections and the workspace module's only |
 | `sensitive` | records never leave through an export; the same key on a field keeps one field back |
 | `storage` | `path` (default `data/<name>`) · `format: md \| yaml \| json \| binary` (default `md`) · `shape: file \| folder` · `entry` (folder shape: the file that IS the record) · `suffix` (default the inflected bare name — an authored `singular` does not change it) · `under` (below) · `max_bytes` · `accept` (binary only) · `owner: module \| workspace` (whose REPO holds the records — the shipping module's clone, or this workspace, the default; below) |
@@ -96,7 +96,7 @@ The field keys, closed — the order a field is best written in:
 | `derived` · `virtual` | engine marks: stored but written only by the engine (`created`) · never stored (`id`, `last_modified`, a binary record's `ext` and `bytes`). A write naming either is refused |
 | `passthrough` | the name keeps a harness's own spelling (`argument-hint`); without it a name that is not snake_case warns |
 | `fields` · `values` · `item_title` | for `object`, `map`, rows of a `many` object |
-| `examples` · `pattern` · `minimum` · `maximum` · `minItems` · `maxItems` · `minLength` · `maxLength` · `const` | passed to the validator; the first `examples` value is rendered into the orientation block's `write:` line |
+| `examples` · `pattern` · `minimum` · `maximum` · `minItems` · `maxItems` · `minLength` · `maxLength` · `const` | passed to the validator |
 | `display` | `editable` (`true` · `false` · `create`) · `hidden` (any of `list` · `form` · `record`) · `form_section` · `placeholder` · `unit` (`currency` · `percent` · `bytes` · a literal) · `unit_field` · `direction` · `width` · `viewer` · `editor` · `options` |
 | `description` | what the value MEANS — the tooltip and the agent's guidance |
 
@@ -243,7 +243,7 @@ lists it. What belongs in a module is judgment — `data-modeling.md` Part III �
 
 | module key | what it holds |
 |---|---|
-| `title` · `description` | what to call the module · what the AREA is for — it heads the module's group in the orientation block |
+| `title` · `description` | what to call the module · what the AREA is for — it heads the module's group in the listing |
 | `namespaces` | the namespaces this module owns |
 | `dependencies` | modules this one cannot compile without — an overlay needs its base. Acyclic |
 | `peer_collections` | collections this module references but does not own, which may be absent |
@@ -280,8 +280,10 @@ Keys are snake_case and closed: compile refuses an unknown one, naming the list.
 | `local_assets` · `postinstall` · `repos_path` · `gitignore_runtime_folder` | links a worktree gets · a script `dt install` runs · where `repos` records materialise · whether `.dreamteamer/` is gitignored |
 
 The workspace's own instructions live in **`DREAMTEAMER.md`** at the root. Compile writes
-`CLAUDE.md`, `AGENTS.md` and `GEMINI.md`: the generated orientation block first, then that file's
-text, each in its own managed block. They are gitignored, so text written into them reaches no
+`CLAUDE.md`, `AGENTS.md` and `GEMINI.md`: the generated orientation paragraph first, then that file's
+text, then the generated listing of modules and collections, each in its own managed block — so a
+harness that reads only the head of the file loses listing, never a rule. Compile warns when one of
+them passes 32,768 bytes. They are gitignored, so text written into them reaches no
 other clone — edit `DREAMTEAMER.md`.
 
 ## namespaces — scoping a collection under a folder
@@ -581,7 +583,8 @@ Compile fails closed and names its reasons. (⚠ = warning: it compiled, and you
 | ⚠ `"<name>" is not a plural the inflector knows` | `singular` falls back to the name | set `singular` (and `storage.suffix`) if `dt add` should take another word |
 | ⚠ `field "<f>": names are snake_case` · `enum value "<v>" is not kebab-case` | a convention, not a rule — a rename is a record change | `dt rename-field` · `dt rename-value` when you choose |
 | ⚠ `is type: reference outside the workspace module` | an unverifiable cross-module surface | name the collections it may target |
-| ⚠ `has no description` · `use_when restates its description` | the orientation block renders a bare name, or the same words twice | write the sentence (`data-modeling.md` §18) |
+| ⚠ `has no description` · `use_when restates its description` | the listing renders a bare name, or the same words twice | write the sentence (`data-modeling.md` §18) |
+| ⚠ `description and use_when are N characters together, over 160` (a violation in `dt check`) | the collection's one line in every agent file is too long | say what a record is and when to come here; move how to write one into the field it is about. A package's collection: update the package |
 | ⚠ `module X reads ${env:NAME} — add it to the workspace's dreamteamer.vars` | a module requests a var the workspace has not allowed | add the name to `dreamteamer.vars` |
 | ⚠ `module X: <channel> copy shadows <channel> copy` | one module delivered twice — the more local wins | intended for dev; otherwise remove one |
 

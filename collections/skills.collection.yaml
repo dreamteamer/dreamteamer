@@ -1,9 +1,8 @@
 name: skills
 record_title: '{{ name }}'
-description: A procedure a session loads on its own when its situation matches — its `description` is the trigger, never a summary.
+description: A procedure a session loads on its own when its situation matches its `description`.
 use_when: >-
-  a job recurs and a session should find the know-how for it without being told — write the procedure
-  here; not a command (an operator has to remember to run one) and not an agent (a whole context)
+  a job recurs and a session should find the know-how without being told.
 internal: true
 storage:
   path: skills
@@ -16,7 +15,7 @@ fields:
   name:
     type: string
     required: true
-    description: The skill id — must equal the folder name.
+    description: The skill id — must equal the folder name. Not a command (an operator has to remember to run one) and not an agent (a whole context).
   description:
     type: string
     required: true

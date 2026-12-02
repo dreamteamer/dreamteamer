@@ -6,7 +6,17 @@ import type { Entry, LoadedExtension, Manifest } from "../../types.ts"
 import { buildCollectionsIndex } from "./buildCollectionsIndex.ts"
 import { buildModulesIndex } from "./buildModulesIndex.ts"
 import { flat } from "./harnessMarkers.ts"
-import { BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END, KNOWN_HARNESSES } from "../consts.ts"
+import {
+  AGENT_FILE_BYTES,
+  BEGIN,
+  END,
+  INSTRUCTIONS_BEGIN,
+  INSTRUCTIONS_END,
+  INSTRUCTIONS_SOURCE,
+  KNOWN_HARNESSES,
+  LISTING_BEGIN,
+  LISTING_END,
+} from "../consts.ts"
 import { renderContributions } from "./renderContributions.ts"
 import { escapeRe } from "../../lib/escapeRe.ts"
 import type { CollectionRow, Contributions, EntryDoc, ModuleRow } from "./types.ts"
@@ -75,9 +85,11 @@ export function runHarnessAdapters({
   // what every orientation block carries beyond the schema: the source kinds extensions add, and the
   // one paragraph each may contribute about itself
   const verbs = new Map(extensions.map(e => [e.name.replace(/^@[^/]+\//, ""), Object.keys(e.commands ?? {}).sort()]))
-  const extra = { kinds, paragraphs: contributions.paragraphs, verbs }
-  const orient = (flavor: string): string =>
-    orientationBlock(flavor, skillsIndex, sourceLayout, namespaces, version, entries, workspaceModule, extra)
+  const orientation = orientationBlock(sourceLayout, namespaces, version, {
+    kinds,
+    paragraphs: contributions.paragraphs,
+  })
+  const listing = (flavor: string): string => listingBlock(flavor, skillsIndex, entries, workspaceModule, verbs)
 
   // claude-code: native skills/agents/commands dirs + CLAUDE.md block
   if (on("claude-code")) {
@@ -104,12 +116,29 @@ export function runHarnessAdapters({
     }
     summary.push(`claude-code → .claude (${n} files)`)
   }
-  // the root harness files open with the generated block — the facts first, every rule after
-  const rootBlock = (file: string, content: string | null): void => {
-    writeBlock(root, file, content, { top: true })
-    if (content != null) blocks.push(file)
+  // Rendered VERBATIM. Nothing here reformats, wraps or summarises it: it is the operator's prose,
+  // and the whole value is that what he wrote is what every agent reads.
+  // ⚠ `|| null`, NOT `?? null`. `.trimEnd()` on a whitespace-only source yields `''`, which is not
+  // nullish — an empty source means no block, everywhere.
+  const instructions = entries.get("instructions.md")?.bytes?.toString("utf8").trimEnd() || null
+  // ⚠ ORDER IS THE CONTRACT: what the workspace is, then the operator's rules, then the listing. A
+  // harness that stops reading part-way (Codex reads 32 KiB of AGENTS.md by default) loses listing,
+  // never a rule. `null` removes all three blocks: a harness switched off leaves nothing behind.
+  const rootFile = (file: string, flavor: string | null): void => {
+    writeRootFile(
+      root,
+      file,
+      flavor == null
+        ? null
+        : [
+            [BEGIN, orientation, END],
+            ...(instructions ? [[INSTRUCTIONS_BEGIN, instructions, INSTRUCTIONS_END]] : []),
+            [LISTING_BEGIN, listing(flavor), LISTING_END],
+          ]
+    )
+    if (flavor != null) blocks.push(file)
   }
-  rootBlock("CLAUDE.md", on("claude-code") ? orient("claude-code") : null)
+  rootFile("CLAUDE.md", on("claude-code") ? "claude-code" : null)
 
   // shared cross-agent skills mirror (.agents/skills) — codex/pi discover it,
   // cursor/gemini blocks point at it. written once no matter how many harnesses use it.
@@ -126,45 +155,20 @@ export function runHarnessAdapters({
   }
 
   // codex + pi: both read root AGENTS.md; one block serves both
-  rootBlock("AGENTS.md", on("codex") || on("pi") ? orient("agents-md") : null)
+  rootFile("AGENTS.md", on("codex") || on("pi") ? "agents-md" : null)
   if (on("codex")) summary.push("codex → AGENTS.md block")
   if (on("pi")) summary.push("pi → AGENTS.md block + .agents/skills")
 
   // gemini-cli: GEMINI.md is its context file
-  rootBlock("GEMINI.md", on("gemini-cli") ? orient("gemini") : null)
+  rootFile("GEMINI.md", on("gemini-cli") ? "gemini" : null)
   if (on("gemini-cli")) summary.push("gemini-cli → GEMINI.md block")
-
-  // Rendered VERBATIM. Nothing here reformats, wraps or summarises it: it is the operator's prose,
-  // and the whole value is that what he wrote is what every agent reads.
-  //
-  // ⚠ `enabled ? instructions : null` mirrors the orientation calls above, and the null branch is
-  // load-bearing twice: a harness switched off has its block removed, and so does a workspace that
-  // deletes its dreamteamer.md — `instructions` is null in that case and the same branch runs.
-  //
-  // ⚠ NOT through the local `block()` helper: that pushes the filename onto `blocks`, and these
-  // three files are already on it from their orientation calls above — pushing twice would list
-  // one file twice in the manifest.
-  // ⚠ `|| null`, NOT `?? null`. `.trimEnd()` on a whitespace-only source yields `''`, which is not
-  // nullish — so the three Markdown files got an empty BEGIN/END pair while the cursor rule, which
-  // tests the string for truthiness below, omitted the part entirely. An empty source means no
-  // block, everywhere.
-  const instructions = entries.get("instructions.md")?.bytes?.toString("utf8").trimEnd() || null
-  const instructionsBlock = (file: string, enabled: boolean): void =>
-    writeBlock(root, file, enabled ? instructions : null, {
-      begin: INSTRUCTIONS_BEGIN,
-      end: INSTRUCTIONS_END,
-      below: END,
-    })
-  instructionsBlock("CLAUDE.md", on("claude-code"))
-  instructionsBlock("AGENTS.md", on("codex") || on("pi"))
-  instructionsBlock("GEMINI.md", on("gemini-cli"))
 
   // cursor: native .mdc rule (alwaysApply)
   if (on("cursor")) {
     // ⚠ `.mdc` is written WHOLE by `write()`, not through `writeBlock`, so removal is automatic: a
     // compile with no dreamteamer.md simply rewrites the file without the part.
     const instructionsPart = instructions ? `${INSTRUCTIONS_BEGIN}\n${instructions}\n${INSTRUCTIONS_END}\n\n` : ""
-    const mdc = `---\ndescription: dreamteamer workspace orientation (generated)\nalwaysApply: true\n---\n\n${orient("cursor")}\n\n${instructionsPart}${STAMP}\n`
+    const mdc = `---\ndescription: dreamteamer workspace orientation (generated)\nalwaysApply: true\n---\n\n${orientation}\n\n${instructionsPart}${listing("cursor")}\n\n${STAMP}\n`
     write(".cursor/rules/dreamteamer.mdc", Buffer.from(mdc))
     summary.push("cursor → .cursor/rules/dreamteamer.mdc")
   }
@@ -199,6 +203,18 @@ export function runHarnessAdapters({
   }
   // pruning leaves empty skill folders behind — sweep them (and the roots when hollow)
   for (const dir of [".claude", ".agents", ".cursor"]) pruneEmptyDirs(path.join(root, dir))
+
+  // An agent file a harness reads only the head of is a file whose tail is not read. Measured, never
+  // enforced: the operator's rules are his, and the listing is already one line per collection.
+  for (const file of new Set([...blocks, ...outputs.filter(o => o.endsWith(".mdc"))])) {
+    const abs = path.join(root, file)
+    const bytes = fs.existsSync(abs) ? fs.statSync(abs).size : 0
+    if (bytes <= AGENT_FILE_BYTES) continue
+    const n = (x: number): string => x.toLocaleString("en-US")
+    console.warn(
+      `⚠ ${file} is ${n(bytes)} bytes, over ${n(AGENT_FILE_BYTES)}${file === "AGENTS.md" ? `: Codex reads only the first ${n(AGENT_FILE_BYTES)} bytes of it by default (project_doc_max_bytes), so the end of the file is not read there` : ""}. Shorten ${INSTRUCTIONS_SOURCE}, or move a procedure into a skill.`
+    )
+  }
 
   return { outputs, blocks, summary }
 }
@@ -261,8 +277,9 @@ function buildCommandsIndex(entries: Map<string, Entry>): SkillRow[] {
  * module-grouped then alphabetical precisely so the block diffs ONLY when the schema changed.
  *
  * GROUPED BY MODULE, the workspace's own first. A module is the one entity that answers "what is
- * this AREA of the workspace for" — its sentence heads the group, its namespaces, skills and
- * commands ride on the line below it, and its collections follow. Before this the block listed
+ * this AREA of the workspace for" — its sentence heads the group, with its namespaces, and its
+ * collections follow, one line each (its skills and commands are listed by the harness; `dt run
+ * <module>` prints its scripts). Before this the block listed
  * nouns by namespace and the reader had to infer the domains from the prefixes; the hand-written
  * module table one dogfood workspace kept to fill that gap was the same failure the collection list
  * had already been through. A module whose every collection is system-stored (the engine) is not a
@@ -273,19 +290,17 @@ function collectionsSection(
   index: CollectionRow[],
   modules: ModuleRow[],
   workspaceModule: string,
-  verbs: Map<string, string[]> | undefined
+  verbs: Map<string, string[]>
 ): string[] {
   if (!index.length) return []
   const lines = [
-    "",
     "MODULES AND THEIR COLLECTIONS — what this workspace is for, one area at a time. A module ships",
-    "one domain: its collections (the nouns), and the skills and commands that operate on them —",
-    "read its skills before working in its area. The descriptor at",
+    "one domain: its collections (the nouns) and the skills and commands that work on them. Each",
+    "collection is one line: what a record is, and when to come to it. The descriptor at",
     "`.dreamteamer/collections/<name>.collection.yaml` is the authority on fields, id shape and",
     "defaults — read it before writing a kind you have not written this session. Create records",
-    "with `dt add <collection>`: it generates the id and rejects invalid writes before disk. A",
-    "collection's `write:` line names only what the store REFUSES — required fields that have no",
-    "default (a defaulted one is filled in for you), closed enums with their size, one example.",
+    "with `dt add <collection>`: it generates the id and rejects invalid writes before disk.",
+    "`dt run <module>` lists a module's scripts; `dt help` lists the verbs an extension adds.",
   ]
   const data = index.filter(c => !c.systemGroup)
   // SYSTEM COLLECTIONS FIRST, and `collections` — the schema every other collection is written in —
@@ -300,12 +315,11 @@ function collectionsSection(
       "",
       `**System collections** — the SAME verbs (add · set · rm · rename · list · get), plus \`dt add-field\`/\`set-field\`/\`rm-field\`/\`rename-field <collection>\`. A system write COMMITS ITSELF, in the repo holding the source; a record write does not (\`dt commit\` publishes).${system.length ? ` Never hand-edit \`.dreamteamer/\` — it is build output: ${system.join(" · ")}.` : ""}${kept.length ? ` Records you edit like any other: ${kept.join(" · ")}.` : ""}`
     )
-    for (const c of sys) {
-      lines.push(`- ${c.name}${c.description ? ` — ${c.description}` : ""}`)
-      if (c.useWhen) lines.push(`    use when: ${c.useWhen}`)
-    }
+    for (const c of sys) lines.push(collectionLine(c))
   }
   const isWs = (m: ModuleRow): boolean => m.path === `modules/${workspaceModule}/`
+  // a module with no collection of its own still heads a group when it ships anything a session can
+  // use: its sentence is then the only trace of it in this file
   const groups = modules
     .filter(m => {
       const own = index.filter(c => c.module === m.id)
@@ -323,29 +337,22 @@ function collectionsSection(
       ...(m.namespaces.length ? [`namespaces: ${m.namespaces.join(" · ")}`] : []),
     ]
     lines.push("", `**${m.title}** (${where.join(" · ")})${m.description ? ` — ${m.description}` : ""}`)
-    const ships = [
-      ...(m.skills.length ? [`skills: ${m.skills.join(" · ")}`] : []),
-      ...(m.commands.length ? [`commands: ${m.commands.map(c => slash(c)).join(" · ")}`] : []),
-      ...(m.bin.length || m.scripts.length
-        ? [`runs: ${[...m.scripts.map(n => `dt run ${m.id} ${n}`), ...m.bin].join(" · ")}`]
-        : []),
-      ...(verbs.get(m.id)?.length
-        ? [
-            `verbs: ${verbs
-              .get(m.id)
-              .map(v => `dt ${v}`)
-              .join(" · ")}`,
-          ]
-        : []),
-    ]
-    if (ships.length) lines.push(`  ${ships.join(" · ")}`)
-    for (const c of data.filter(c => c.module === m.id)) {
-      lines.push(`- ${c.name}${c.description ? ` — ${c.description}` : ""}`)
-      if (c.useWhen) lines.push(`    use when: ${c.useWhen}`)
-      if (c.write) lines.push(`    write: ${c.write}`)
-    }
+    for (const c of data.filter(c => c.module === m.id)) lines.push(collectionLine(c))
   }
   return lines
+}
+
+/**
+ * ONE LINE per collection: what a record is, then when to come to the collection. Nothing about how
+ * to write one — the compiled descriptor says that, and it is read before a first write of a kind.
+ * The two keys are held to COLLECTION_LINE_CAP together (`dt check` fails over it), which is what
+ * keeps this file an index a harness can afford to load whole. Printed as authored: a line over the
+ * cap is warned about and never cut, because a cut would silently drop whatever its tail said.
+ */
+function collectionLine(c: CollectionRow): string {
+  const what = c.description && !/[.!?]$/.test(c.description) ? `${c.description}.` : c.description
+  if (!what) return c.useWhen ? `- ${c.name}. Use when ${c.useWhen}` : `- ${c.name}`
+  return `- ${c.name} — ${what}${c.useWhen ? ` Use when ${c.useWhen}` : ""}`
 }
 
 /**
@@ -381,56 +388,13 @@ function templatesSection(entries: Map<string, Entry>): string[] {
 }
 
 /**
- * `available_when` / `done_when` rendered LITERALLY. Translating a filter into English would be a
- * generator that has to grow with every operator the filter grammar gains, for prose the binding's
- * own `description:` already carries. Real shapes are a nested map terminating in one `_op`:
- *   {status: {_eq: draft}}          -> status=draft
- *   {status: {_in: [enriched, x]}}  -> status in enriched|x
- *   {file: {_nempty: true}}         -> file set
- *   {meeting: {_empty: true}}       -> meeting empty
- */
-const GATE_OPS: Record<string, (p: string, v: unknown) => string> = {
-  _eq: (p, v) => `${p}=${v}`,
-  _in: (p, v) => `${p} in ${([] as unknown[]).concat(v).join("|")}`,
-  _nempty: p => `${p} set`,
-  _empty: p => `${p} empty`,
-}
-
-function renderGate(label: string, filter: unknown): string {
-  const parts = gateParts(filter)
-  return parts.length ? `${label}: ${parts.join(", ")}` : ""
-}
-
-/**
- * A filter's conditions as literal strings: `_and` contributes each of its conditions, `_or` one
- * `(a or b)` term.
- */
-function gateParts(filter: unknown): string[] {
-  const parts: string[] = []
-  const walkFilter = (obj: unknown, at: string): void => {
-    for (const [k, v] of Object.entries(obj ?? {})) {
-      if (k === "_and" && Array.isArray(v)) for (const c of v) walkFilter(c, at)
-      else if (k === "_or" && Array.isArray(v))
-        parts.push(`(${v.map(c => gateParts(at ? { [at]: c } : c).join(", ")).join(" or ")})`)
-      else if (k.startsWith("_")) parts.push((GATE_OPS[k] ?? ((p, x) => `${p} ${k.slice(1)} ${x}`))(at, v))
-      else if (v && typeof v === "object") walkFilter(v, at ? `${at}.${k}` : k)
-      else parts.push(`${at ? `${at}.` : ""}${k}=${v}`)
-    }
-  }
-  if (filter && typeof filter === "object") walkFilter(filter, "")
-  return parts
-}
-
-/**
- * The METHODS on a type. A binding says which collection a command applies to and the record state
- * that makes it available — invisible on EVERY harness, claude-code included, whose native command
- * discovery gives the command's description and nothing about what it acts on. The cost of the
- * absence is on disk: a contact record in the dogfood vault carries the hand-written sentence
- * "`status: draft` keeps this in the /scrape-contact queue" — an agent re-deriving an available_when
- * filter into prose because nothing surfaced it.
+ * The METHODS on a type, as a POINTER. A binding says which collection a command applies to and the
+ * record state that makes it available; `dt next <collection>[/<id>]` computes that per record. So
+ * this block names the verb and the collections that have bound commands, and prints no gate: a
+ * gate printed once per binding is a filter an agent reads by eye instead of asking.
  */
 function bindingsSection(entries: Map<string, Entry>): string[] {
-  const byCollection = new Map<string, string[]>()
+  const bound = new Set<string>()
   for (const [rt, e] of entries) {
     if (!/^command-bindings\/.+\.command-binding\.yaml$/.test(rt)) continue
     let d: EntryDoc
@@ -440,19 +404,13 @@ function bindingsSection(entries: Map<string, Entry>): string[] {
       continue
     }
     const coll = String(d.collection ?? "").replace(/^collections\//, "")
-    const cmd = String(d.command ?? "").replace(/^commands\//, "")
-    if (!coll || !cmd) continue
-    const gate = [renderGate("available when", d.available_when), renderGate("done when", d.done_when)]
-      .filter(Boolean)
-      .join(" · ")
-    if (!byCollection.has(coll)) byCollection.set(coll, [])
-    byCollection.get(coll).push(`${slash(cmd)}${gate ? ` (${gate})` : ""}`)
+    if (coll && d.command) bound.add(coll)
   }
-  if (!byCollection.size) return []
-  const lines = ["", "VERBS BOUND TO COLLECTIONS (`dt next <collection>[/<id>]` answers per record):"]
-  for (const coll of [...byCollection.keys()].sort())
-    lines.push(`- ${coll} — ${byCollection.get(coll).sort().join(" · ")}`)
-  return lines
+  if (!bound.size) return []
+  return [
+    "",
+    `VERBS — \`dt next <collection>[/<id>]\` names the commands bound to a record and the state that makes each available. Collections with bound commands: ${[...bound].sort().join(" · ")}.`,
+  ]
 }
 
 /**
@@ -469,14 +427,10 @@ function bindingsSection(entries: Map<string, Entry>): string[] {
  * the agent having to go read the manifest. A workspace with no namespaces gets no extra sentence.
  */
 function orientationBlock(
-  flavor: string,
-  skillsIndex: SkillRow[],
   sourceLayout = "flat",
   namespaces: string[] = [],
   version = "unknown",
-  entries: Map<string, Entry> = new Map(),
-  workspaceModule = "",
-  extra: { kinds: string[]; paragraphs: string[]; verbs?: Map<string, string[]> } = { kinds: [], paragraphs: [] }
+  extra: { kinds: string[]; paragraphs: string[] } = { kinds: [], paragraphs: [] }
 ): string {
   const sourcesLine =
     {
@@ -516,44 +470,92 @@ function orientationBlock(
       "DECLARED prefix, not at the first slash. collections with no prefix are unaffected."
     )
   }
-  lines.push(
-    ...collectionsSection(
-      buildCollectionsIndex(entries),
-      buildModulesIndex(entries),
-      workspaceModule,
-      extra.verbs ?? new Map()
-    )
-  )
-  lines.push(...templatesSection(entries))
-  lines.push(...bindingsSection(entries))
-  // claude-code discovers skills natively (Skill tool) — an index in CLAUDE.md is pure
-  // context bloat there. every other harness gets the trigger index + discovery pointers.
+  return lines.join("\n")
+}
+
+/**
+ * The LISTING — the third managed block, after the operator's rules: every module and its
+ * collections, the mixins, the bound verbs, and what a harness cannot find by itself.
+ *
+ * Skills: claude-code reads `.claude/skills`; Codex, Pi and Gemini CLI list every skill under
+ * `.agents/skills` by name and description themselves (Codex checked live with
+ * `codex debug prompt-input`; Pi and Gemini CLI by their own skills documentation), so an index
+ * here is a second copy. Cursor's terminal UI is not documented to read a project's
+ * `.agents/skills`, and one rule file serves all its surfaces — that flavor keeps the index.
+ * Commands: only claude-code discovers them, so every other flavor gets the list.
+ */
+function listingBlock(
+  flavor: string,
+  skillsIndex: SkillRow[],
+  entries: Map<string, Entry>,
+  workspaceModule: string,
+  verbs: Map<string, string[]>
+): string {
+  const lines = [
+    ...collectionsSection(buildCollectionsIndex(entries), buildModulesIndex(entries), workspaceModule, verbs),
+    ...templatesSection(entries),
+    ...bindingsSection(entries),
+  ]
   if (flavor !== "claude-code") {
     lines.push(
       "",
       "skills — reusable techniques, one folder per skill at `.agents/skills/` (canonical:",
-      "`.dreamteamer/skills/`); each SKILL.md's description says when to load it. load",
-      "the relevant skill BEFORE the task:",
-      ...skillsIndex.map(s => `- \`${s.id}\` — ${s.desc}`),
+      ...(flavor === "cursor"
+        ? [
+            "`.dreamteamer/skills/`); each SKILL.md's description says when to load it. load",
+            "the relevant skill BEFORE the task:",
+            ...skillsIndex.map(s => `- \`${s.id}\` — ${s.desc}`),
+          ]
+        : [
+            "`.dreamteamer/skills/`). this harness lists each skill's name and description itself;",
+            "load the relevant skill BEFORE the task.",
+          ]),
       "",
       "agent personas live at `.dreamteamer/agents/*.agent.md`; commands at",
       "`.dreamteamer/commands/`, invoked as `/<name>` by the harness:",
       ...buildCommandsIndex(entries).map(c => `- \`${slash(c.id)}\` — ${c.desc}`)
     )
   }
-  return lines.join("\n")
+  return lines.join("\n").replace(/^\n+/, "")
+}
+
+/**
+ * The managed blocks of a ROOT harness file, written in one pass at its top, in the order given;
+ * whatever else the file holds is the operator's and follows them. `parts` null removes every
+ * managed block, and a file left empty by that is deleted — we created it, we clean it up.
+ *
+ * ⚠ Every block is LIFTED OUT first, wherever an older compile put it — an engine before 0.55 wrote
+ * the listing inside the first block and the rules below it — so one compile reorders an old file
+ * and the next changes no byte.
+ */
+function writeRootFile(root: string, filename: string, parts: string[][] | null): void {
+  const file = path.join(root, filename)
+  const before = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null
+  let rest = before ?? ""
+  for (const [begin, end] of [
+    [BEGIN, END],
+    [INSTRUCTIONS_BEGIN, INSTRUCTIONS_END],
+    [LISTING_BEGIN, LISTING_END],
+  ])
+    rest = rest.replace(new RegExp(`\\n?\\n?${escapeRe(begin)}[\\s\\S]*?${escapeRe(end)}\\n?`), "\n")
+  rest = rest.replace(/^\s+/, "")
+  if (parts == null) {
+    if (before == null || rest === before.replace(/^\s+/, "")) return
+    if (rest.trim() === "") fs.rmSync(file)
+    else fs.writeFileSync(file, rest)
+    return
+  }
+  const managed = parts.map(([begin, content, end]) => `${begin}\n${content}\n${end}`).join("\n\n")
+  fs.writeFileSync(file, `${managed}\n${rest ? `\n${rest}` : ""}`)
 }
 
 /**
  * managed block in a USER-OWNED root file. content=null removes the block; a file left
  * empty (or whitespace) after removal is deleted — we created it, we clean it up.
  */
-function writeBlock(
-  root: string,
-  filename: string,
-  content: string | null,
-  { begin = BEGIN, end = END, below, top = false }: { begin?: string; end?: string; below?: string; top?: boolean } = {}
-): void {
+function writeBlock(root: string, filename: string, content: string | null): void {
+  const begin = BEGIN
+  const end = END
   const file = path.join(root, filename)
   const exists = fs.existsSync(file)
   if (content == null) {
@@ -569,28 +571,10 @@ function writeBlock(
   // ⚠ A FUNCTION REPLACEMENT, never the string. `String.prototype.replace` reads `$&`, `` $` ``,
   // `$'` and `$1` out of a STRING replacement and substitutes around the match — so a block whose
   // content carries any of them is silently rewritten on the way in, and `$'…'` is ordinary bash in
-  // a file about shell commands. Measured: `use $'\n'` rendered as `use ` + the entire preamble.
+  // a file about shell commands. Measured: `use $'\\n'` rendered as `use ` + the entire preamble.
   // A function replacement is taken literally, which is what "verbatim" has to mean.
   const insert = (replacement: string) => (): string => replacement
   let text = exists ? fs.readFileSync(file, "utf8") : ""
-  if (top) {
-    if (text.includes(begin))
-      text = text.replace(new RegExp(`\\n?\\n?${escapeRe(begin)}[\\s\\S]*?${escapeRe(end)}\\n?`), "\n")
-    const rest = text.replace(/^\s+/, "")
-    fs.writeFileSync(file, `${block}\n${rest ? `\n${rest}` : ""}`)
-    return
-  }
-  if (below) {
-    // ⚠ ORDER IS THE CONTRACT: the generated facts first, the operator's rules AFTER the facts they
-    // qualify. Wherever an older compile put this block, it is lifted out and set below `below`.
-    if (text.includes(begin))
-      text = text.replace(new RegExp(`\\n?\\n?${escapeRe(begin)}[\\s\\S]*?${escapeRe(end)}\\n?`), "\n")
-    if (text.includes(below)) {
-      text = text.replace(below, insert(`${below}\n\n${block}`))
-      fs.writeFileSync(file, text.replace(/^\n+/, ""))
-      return
-    }
-  }
   if (text.includes(begin)) {
     text = text.replace(new RegExp(`${escapeRe(begin)}[\\s\\S]*?${escapeRe(end)}`), insert(block))
   } else {

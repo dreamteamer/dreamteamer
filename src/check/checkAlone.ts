@@ -185,15 +185,13 @@ export function checkAlone(
     const comp = engineRun(ENGINE, root, ["compile"])
     if (comp.status !== 0) return refuse(`compile: ${(comp.stderr || comp.stdout).trim().split("\n")[0]}`)
     const chk = engineRun(ENGINE, root, ["check"])
-    if (chk.status !== 0)
-      return refuse(
-        `check: ${
-          (chk.stdout + chk.stderr)
-            .trim()
-            .split("\n")
-            .find(l => l.startsWith("✖")) ?? `exited ${chk.status}`
-        }`
-      )
+    if (chk.status !== 0) {
+      // a violation is two lines, `✖ <file>` and its reason indented under it: the refusal carries both
+      const out = (chk.stdout + chk.stderr).trim().split("\n")
+      const at = out.findIndex(l => l.startsWith("✖"))
+      const reason = at >= 0 && /^\s+\S/.test(out[at + 1] ?? "") ? ` — ${out[at + 1].trim()}` : ""
+      return refuse(`check: ${at >= 0 ? out[at] + reason : `exited ${chk.status}`}`)
+    }
     // the module's setup line(s), as a stranger's `dt status` will draw them
     const status = engineRun(ENGINE, root, ["status"])
     const setup = (status.stdout.split("setup:\n")[1] ?? "")

@@ -9,7 +9,7 @@ their workspace.
 Two people meet in this decision, and only one of them is in the room. The session about to build
 (you) experiences exactly one step of the capability's life: creating it, which is also its
 cheapest step. The operator owns every other step — compiling it, maintaining it, paying for its
-line in the orientation block every session loads, and eventually noticing it drifted or died.
+line in the listing every session loads, and eventually noticing it drifted or died.
 Every rule below is that asymmetry applied.
 
 | the question | read |
@@ -36,7 +36,7 @@ Every rule below is that asymmetry applied.
 
 | # | look at | how, concretely | what you get |
 |---|---|---|---|
-| 1 | **this workspace's own modules** | the orientation block's MODULES AND THEIR COLLECTIONS list is already in your context — find the module whose sentence owns the concept, then reread its collections with the concept's *synonyms* in mind, `use when` clauses included; then read the candidate's DESCRIPTOR, not its records; `dt help` shows the verbs and `dt next <collection>` the bound ones; the module's skills line names the techniques | the thing may already exist under a name you didn't guess. This is where misses actually happen, because it is the place you assume you already know |
+| 1 | **this workspace's own modules** | the MODULES AND THEIR COLLECTIONS listing is already in your context — find the module whose sentence owns the concept, then reread its collections with the concept's *synonyms* in mind, `use when` clauses included; then read the candidate's DESCRIPTOR, not its records; `dt help` shows the verbs and `dt next <collection>` the bound ones; the module's skills line names the techniques | the thing may already exist under a name you didn't guess. This is where misses actually happen, because it is the place you assume you already know |
 | 2 | **a module somebody already ships** — a published package, or a recipes repo where this workspace's own instructions (`DREAMTEAMER.md`) name one (reference modules maintained to be **copied and adapted**) | a package: what the operator names, or what `setup.md` §2 finds with their yes. a recipes repo: read its own instructions first; they ARE the adoption procedure. neither → skip this row | a working module with its reasoning attached — descriptors, skills, and the trap notes that each cost someone a day |
 | 3 | **a sibling workspace — where the operator has named one** | read-only; grep its `modules/` for the concept. none named → skip | another workspace may have solved it concretely. That is a *reference*, not a source — it holds real personal data, so read the shape, never lift the content |
 | 4 | **the engine's own surface** | `dt help` — the complete verb surface, system and field verbs included; read it rather than recalling it | the capability may already be a verb (`relations rebuild`, `resolve`, `install repos/<id>`) rather than a missing module |

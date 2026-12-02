@@ -1,8 +1,7 @@
 name: command-bindings
-description: A command applied to a collection, and the record state that makes it available and that means it is done.
+description: A command applied to a collection, and the record state that makes it available or done.
 use_when: >-
-  a command acts on the records of one collection — bind it here, gated on the record's own fields,
-  so `dt next <collection>/<id>` and the orientation block can say what to run on a record and when
+  a command acts on the records of one collection: bind it here.
 internal: true
 storage:
   path: command-bindings
