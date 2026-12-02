@@ -5,7 +5,15 @@ import { test, describe } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import { workspace, simpleCollection, compileQuietly, readFile, dt, installFixture } from "../helpers/ws.ts"
+import {
+  workspace,
+  simpleCollection,
+  compileQuietly,
+  readFile,
+  dt,
+  installFixture,
+  patchModulePkg,
+} from "../helpers/ws.ts"
 import { COLLECTION_LINE_CAP } from "../../src/record/collectionLine.ts"
 
 /** A description and a use_when whose flattened lengths add up to exactly `total`. */
@@ -74,6 +82,41 @@ describe("the cap on a collection's one line", () => {
     assert.equal(res.code, 1, res.stdout)
     assert.match(res.stdout, /collection "probe-notes": description and use_when are 200 characters together/)
     assert.match(res.stdout, /It is shipped by @probe\/collide: update that module/)
+  })
+})
+
+describe("the remedy names the source that can shorten the line", () => {
+  const overlaid = (useWhen: string) => {
+    const ws = workspace({ compile: false })
+    const dir = installFixture(ws.root, "probe-collide")
+    fs.rmSync(path.join(dir, "collections", "notes.collection.yaml"))
+    fs.writeFileSync(
+      path.join(dir, "collections", "probe-notes.collection.yaml"),
+      "name: probe-notes\ndescription: A short note.\nuse_when: a note is taken.\nstorage:\n  path: data/probe-notes\n  format: md\nids:\n  from: '{{ name | slug }}'\nfields:\n  name:\n    type: string\n    required: true\n  notes:\n    type: markdown\n    body: true\n"
+    )
+    // the workspace's own module overlays the package's collection with a longer trigger
+    const own = path.join(ws.root, "modules", "default", "collections", "probe-notes.collection.yaml")
+    fs.mkdirSync(path.dirname(own), { recursive: true })
+    fs.writeFileSync(own, `name: probe-notes\noverlay: true\nuse_when: ${useWhen}\nfields: {}\n`)
+    patchModulePkg(ws.root, "default", { dependencies: ["@probe/collide"] })
+    const compiled = dt(ws.root, "compile")
+    assert.equal(compiled.code, 0, compiled.stderr + compiled.stdout)
+    return dt(ws.root, "check")
+  }
+
+  test("a workspace overlay that lengthens a package's collection is named beside the package, not instead of it", () => {
+    const res = overlaid(pair(200).use_when)
+    assert.equal(res.code, 1, res.stdout)
+    assert.match(res.stdout, /collection "probe-notes": description and use_when are \d+ characters together, over 160/)
+    assert.match(
+      res.stdout,
+      /Its line is merged from @probe\/collide \(an installed package: update it\) and the overlay in module default: shorten the description or use_when in the source that sets it\./
+    )
+    assert.doesNotMatch(res.stdout, /It is shipped by @probe\/collide: update that module/)
+  })
+
+  test("an overlay that keeps the line under the cap changes nothing", () => {
+    assert.equal(overlaid("a longer note is taken.").code, 0)
   })
 })
 

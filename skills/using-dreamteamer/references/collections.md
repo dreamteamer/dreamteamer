@@ -243,7 +243,7 @@ lists it. What belongs in a module is judgment — `data-modeling.md` Part III �
 
 | module key | what it holds |
 |---|---|
-| `title` · `description` | what to call the module · what the AREA is for — it heads the module's group in the orientation block |
+| `title` · `description` | what to call the module · what the AREA is for — it heads the module's group in the listing |
 | `namespaces` | the namespaces this module owns |
 | `dependencies` | modules this one cannot compile without — an overlay needs its base. Acyclic |
 | `peer_collections` | collections this module references but does not own, which may be absent |

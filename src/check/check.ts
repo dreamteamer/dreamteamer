@@ -6,7 +6,15 @@ import { isStale } from "./isStale.ts"
 import { symlinkedChildRoots } from "./symlinkedChildRoots.ts"
 import { COLLECTION_LINE_CAP, collectionLineLength } from "../record/collectionLine.ts"
 import { collectRefFields } from "../record/collectRefFields.ts"
-import { bodyFieldOf, fieldsOf, idsOf, jsonSchemaOf, moduleOf, unresolvedPeersOf } from "../record/descriptor.ts"
+import {
+  bodyFieldOf,
+  fieldsOf,
+  idsOf,
+  jsonSchemaOf,
+  moduleOf,
+  overlaidByOf,
+  unresolvedPeersOf,
+} from "../record/descriptor.ts"
 import { expectedMirrors } from "../record/expectedMirrors.ts"
 import { sees } from "../record/sees.ts"
 import { valuesAt } from "../record/valuesAt.ts"
@@ -91,9 +99,18 @@ export function check(
     const lineLength = collectionLineLength(d)
     if (lineLength > COLLECTION_LINE_CAP) {
       const owner = moduleOf(d) ?? ""
+      // an overlay's description or use_when replaces the base's, so the long key may sit in either
+      const overlays = overlaidByOf(d).filter(m => m !== owner)
+      const source = (m: string): string =>
+        packaged.has(m) ? `${packaged.get(m)} (an installed package: update it)` : `module ${m}`
+      const remedy = overlays.length
+        ? `Its line is merged from ${source(owner)} and the overlay in ${overlays.map(source).join(" and ")}: shorten the description or use_when in the source that sets it`
+        : packaged.has(owner)
+          ? `It is shipped by ${packaged.get(owner)}: update that module`
+          : "Shorten them in its source; how to write a record belongs in a field's description"
       violations.push({
         file: path.join(path.relative(root, RUNTIME), "collections", `${name}.collection.yaml`),
-        msg: `collection "${name}": description and use_when are ${lineLength} characters together, over ${COLLECTION_LINE_CAP} — they are its one line in every agent file. ${packaged.has(owner) ? `It is shipped by ${packaged.get(owner)}: update that module` : "Shorten them in its source; how to write a record belongs in a field's description"}.`,
+        msg: `collection "${name}": description and use_when are ${lineLength} characters together, over ${COLLECTION_LINE_CAP} — they are its one line in every agent file. ${remedy}.`,
       })
     }
     const claim = (id: string, f: string, repo: string): boolean => {

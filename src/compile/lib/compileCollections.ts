@@ -467,7 +467,9 @@ export function compileCollections(ctx: CollectionsContext): {
     const recordTitle = authored.record_title ?? `{{ ${probe ?? "id"} }}`
 
     if (!runtime && !String(authored.description ?? "").trim())
-      warn(`⚠ collection ${name} has no description — it renders as a bare name in the listing every session loads`)
+      warn(
+        `⚠ collection ${name} has no description — the listing every session loads then says at most when to come to it, never what a record is`
+      )
     // warned here, a violation in `dt check`: a refused compile would leave a workspace whose installed
     // modules are over the cap with no runtime at all
     const lineLength = collectionLineLength(authored)

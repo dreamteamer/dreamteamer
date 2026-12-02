@@ -57,7 +57,7 @@ a *feature* — independence, enforcement, parallelism — rather than an overhe
   **compile error**, not a dangling pointer — an agent cannot ship pointing at a skill its module
   forgot to bring. Self-containment with teeth: the module that ships the agent ships (or depends
   on) its skills.
-- **Only claude-code gets native agent files.** The other harnesses' orientation blocks point at
+- **Only claude-code gets native agent files.** The other harnesses' listings point at
   `.dreamteamer/agents/` and leave dispatch to whoever reads them. Write for the record, not for
   one harness's dispatch mechanics.
 - Like every source: a new or changed agent exists in the **next** session, not this one.

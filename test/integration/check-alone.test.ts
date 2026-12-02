@@ -59,6 +59,25 @@ describe("dt check modules/<id> --alone", () => {
     assert.equal(r.code, 1, r.stdout + r.stderr)
     assert.match(r.stderr, /✖ modules\/alone-missing-dep: dependency @alone\/nowhere is not installed here/)
   })
+  test("a refused check says WHY, not only where: a collection over the 160-character line cap is named with its count", () => {
+    const ws = host("alone-base")
+    const file = path.join(ws.root, "modules", "alone-base", "collections", "bases.collection.yaml")
+    const long = `a base is needed and ${"very ".repeat(27)}much so.`
+    fs.writeFileSync(
+      file,
+      fs
+        .readFileSync(file, "utf8")
+        .replace("description: A base record.", `description: A base record.\nuse_when: ${long}`)
+    )
+    git(ws.root, ["add", "-A"])
+    git(ws.root, ["commit", "-qm", "a long line"])
+    const r = run(ws.root, ["check", "modules/alone-base", "--alone"])
+    assert.equal(r.code, 1, r.stdout + r.stderr)
+    assert.match(
+      r.stderr,
+      /✖ modules\/alone-base: check: ✖ \.dreamteamer\/collections\/bases\.collection\.yaml — collection "bases": description and use_when are \d+ characters together, over 160/
+    )
+  })
   test("a floor above this engine: exit 1, the floor named", () => {
     const ws = host("alone-floor-above")
     const r = run(ws.root, ["check", "modules/alone-floor-above", "--alone"])

@@ -9,7 +9,7 @@ their workspace.
 Two people meet in this decision, and only one of them is in the room. The session about to build
 (you) experiences exactly one step of the capability's life: creating it, which is also its
 cheapest step. The operator owns every other step — compiling it, maintaining it, paying for its
-line in the orientation block every session loads, and eventually noticing it drifted or died.
+line in the listing every session loads, and eventually noticing it drifted or died.
 Every rule below is that asymmetry applied.
 
 | the question | read |
