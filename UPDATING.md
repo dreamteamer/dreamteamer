@@ -22,6 +22,23 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.55.0 — rules before the listing, one line per collection
+
+**The agent files are reordered and the listing is one line per collection.** `dt compile` rewrites CLAUDE.md, AGENTS.md, GEMINI.md and the Cursor rule: the orientation paragraph, then your DREAMTEAMER.md, then the listing in a block of its own. The three blocks are written at the top of each root file; anything you wrote in one of those files yourself is kept and now follows the three blocks. Nothing to do.
+
+**`dt check` now fails a collection whose `description` and `use_when` are over 160 characters together.** They are the collection's one line in every agent file. Compile warns about the same collections and still prints them whole.
+- A collection an installed module ships: update the module (`dt update`). Every `@dreamteamer/*` module released on or after this engine fits.
+- A collection of your own: shorten the two keys in its source. Say what a record is and when to come to the collection; move how to write one into the description of the field it is about. A rule that must hold at all times belongs in DREAMTEAMER.md, not in a `use_when`.
+- Update your modules before the engine, and `dt check` stays clean through the upgrade apart from your own collections.
+
+**`dt compile` warns when an agent file is over 32,768 bytes.** Codex reads only that much of AGENTS.md by default. The fix is a shorter DREAMTEAMER.md.
+
+**Gone from the listing:** the `write:` line, the per-module `skills · commands · runs` line (`dt run <module>`, `dt help`), each binding's gates (`dt next`), and on AGENTS.md and GEMINI.md the list of every skill (Codex, Pi and Gemini CLI list the skills in `.agents/skills` themselves).
+
+**Going back to an older engine** leaves the listing block in the root files, unrefreshed, because that engine does not know its markers. In CLAUDE.md, AGENTS.md and GEMINI.md, delete the lines from `<!-- dreamteamer:listing:begin` to `<!-- dreamteamer:listing:end -->`, then compile. Do not delete the files if you keep text of your own in them.
+
+---
+
 ## 0.54.1 — a long-lived Store sees records added inside existing subfolders
 
 Nothing to do but `dt compile`. A fix for any process that keeps one `Store` open for a long time (a desktop
