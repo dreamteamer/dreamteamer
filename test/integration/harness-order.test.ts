@@ -63,7 +63,7 @@ test("every agent file reads orientation, then the operator's rules, then the li
   const [what, rule, first] = [
     mdc.indexOf("read the `using-dreamteamer` skill"),
     mdc.indexOf("OPERATOR RULE"),
-    mdc.search(/^- collections — /m),
+    mdc.search(/^- notes — /m),
   ]
   assert.ok(what > 0 && what < rule && rule < first, "the cursor rule: orientation, rule, listing")
 })
