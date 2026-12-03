@@ -113,6 +113,16 @@ describe("modules with no listed collection", () => {
     assert.match(line, /`tips`/)
     assert.doesNotMatch(line, /`dreamteamer`/, "the engine's module is the system line")
   })
+
+  test("a preset with only dependencies is named too", () => {
+    const ws = workspace({ compile: false })
+    const dir = installPackage(ws.root, "preset")
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8"))
+    pkg.dreamteamer.dependencies = []
+    fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg))
+    compile(ws.root)
+    assert.match(listingOf(ws.root), /^Also installed, with no collection listed above: [^\n]*`preset`/m)
+  })
 })
 
 describe("an installed package's empty collection", () => {
@@ -222,9 +232,9 @@ describe("the system collections and mixins", () => {
 describe("the warnings for what comes before the listing", () => {
   test("DREAMTEAMER.md over 8,192 bytes is warned about; at 8,192 it is not; compile exits 0", () => {
     const ws = workspace({ compile: false })
-    fs.writeFileSync(path.join(ws.root, "DREAMTEAMER.md"), "r".repeat(8192) + "\n")
+    fs.writeFileSync(path.join(ws.root, "DREAMTEAMER.md"), "r".repeat(8191) + "\n")
     assert.doesNotMatch(compile(ws.root), /DREAMTEAMER\.md is [\d,]+ bytes, over 8,192/)
-    fs.writeFileSync(path.join(ws.root, "DREAMTEAMER.md"), "r".repeat(8193) + "\n")
+    fs.writeFileSync(path.join(ws.root, "DREAMTEAMER.md"), "r".repeat(8192) + "\n")
     assert.match(compile(ws.root), /⚠ DREAMTEAMER\.md is 8,193 bytes, over 8,192 — every session reads it whole, first/)
   })
 

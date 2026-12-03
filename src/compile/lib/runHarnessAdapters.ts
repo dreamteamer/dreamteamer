@@ -218,7 +218,8 @@ export function runHarnessAdapters({
   }
 
   // the rules ALONE: the file warning above can stay quiet in a small workspace whose rules have grown
-  const ruleBytes = instructions ? Buffer.byteLength(instructions) : 0
+  // the file as written, so the number is the one `wc -c` prints
+  const ruleBytes = entries.get("instructions.md")?.bytes?.length ?? 0
   if (ruleBytes > RULES_FILE_BYTES)
     console.warn(
       `⚠ ${INSTRUCTIONS_SOURCE} is ${ruleBytes.toLocaleString("en-US")} bytes, over ${RULES_FILE_BYTES.toLocaleString("en-US")} — every session reads it whole, first. A line stays only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; move procedures, reasons and one role's rules into a skill or an agent definition.`

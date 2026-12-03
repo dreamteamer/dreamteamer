@@ -242,7 +242,8 @@ unmeasured (where a number genuinely cannot be known before the run, the plan sa
 11. **search the collections before inventing anything** — a defect in an issues collection, a
     state or field in the collection's descriptor, a finding in the research records, a choice in
     `decisions` (`references/before-you-build.md`).
-12. **when something does not work, run `dt doctor` first**, and report a missing capability
+12. **when something does not work, run the workspace's doctor first** — `npm run doctor` where
+    `package.json` defines one, else `dt doctor` — and report a missing capability
     rather than working around it (`references/setup.md`).
 
 ## common mistakes
