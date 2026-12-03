@@ -229,6 +229,18 @@ describe("the system collections and mixins", () => {
   })
 })
 
+describe("the generic rules using-dreamteamer carries for every workspace", () => {
+  test("commit records by id, search before inventing, the workspace's doctor first", () => {
+    const s = fs.readFileSync(path.join(ENGINE_ROOT, "skills/using-dreamteamer/SKILL.md"), "utf8").replace(/\s+/g, " ")
+    assert.match(s, /records by id, `dt commit <collection>\/<id> …`, never by collection/)
+    assert.match(s, /search the collections before inventing anything/)
+    assert.match(
+      s,
+      /run the workspace's doctor first\*\* — `npm run doctor` where `package.json` defines one, else `dt doctor`/
+    )
+  })
+})
+
 describe("the warnings for what comes before the listing", () => {
   test("DREAMTEAMER.md over 8,192 bytes is warned about; at 8,192 it is not; compile exits 0", () => {
     const ws = workspace({ compile: false })
