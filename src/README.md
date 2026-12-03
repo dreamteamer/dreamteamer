@@ -325,7 +325,11 @@ harness adapters — one thin stage per harness, dispatched from compile over th
 compiled entries. the superpowers lesson, kept deliberately: CONTENT NEVER FORKS PER
 HARNESS — skills copy verbatim (+stamp), every root file gets the same three managed
 blocks in the same order (orientation paragraph · the operator's DREAMTEAMER.md · the
-listing, one line per collection); only the injection points differ per harness, and the
+listing, one line per collection; a module is one line capped at 120 characters, an installed
+package's empty collections and the system collections and mixins are names on one line each;
+skill descriptions are capped at 250 by `check`). The operator's rules obey the always-on test:
+A line stays in `DREAMTEAMER.md` only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; a procedure, a reason, or a rule for one role goes into a skill or an agent definition.
+Only the injection points differ per harness, and the
 skills index is printed only where a harness does not list skills itself (cursor):
   claude-code → .claude/{skills,agents,commands} + CLAUDE.md block  (native everything)
   codex       → AGENTS.md block + .agents/skills mirror             (~/.codex reads AGENTS.md)

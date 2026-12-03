@@ -9,6 +9,8 @@ export interface HarnessOut {
 export type CollectionRow = HarnessContext["collections"][number] & { useWhen: string }
 
 export type ModuleRow = HarnessContext["modules"][number] & {
+  /** `node_modules` for an installed package; `modules` or `root` for the workspace's own */
+  location: string
   namespaces: string[]
   bin: string[]
   scripts: string[]

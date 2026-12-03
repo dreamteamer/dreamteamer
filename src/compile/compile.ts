@@ -1034,7 +1034,9 @@ export function compile(ws: Workspace): 0 {
       )
     if (doc.name !== m[1]) fail(`${entry.sources[0].path}: name "${doc.name}" must equal the file's id "${m[1]}"`)
     if (!String(doc.description ?? "").trim())
-      console.warn(`⚠ mixin ${m[1]} has no description — it renders as a bare name in the listing every session loads`)
+      console.warn(
+        `⚠ mixin ${m[1]} has no description — whoever reads it with dt get mixins/${m[1]} learns nothing about when to use it`
+      )
     mixinDocs.set(m[1], { ...doc, src: entry.sources[0] })
   }
 

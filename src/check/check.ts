@@ -5,6 +5,7 @@ import fs from "node:fs"
 import { isStale } from "./isStale.ts"
 import { symlinkedChildRoots } from "./symlinkedChildRoots.ts"
 import { COLLECTION_LINE_CAP, collectionLineLength } from "../record/collectionLine.ts"
+import { agentLineFindings } from "./agentLines.ts"
 import { collectRefFields } from "../record/collectRefFields.ts"
 import {
   bodyFieldOf,
@@ -438,6 +439,10 @@ export function check(
   // an extension's warning is printed and never counted: a disagreement worth seeing that must not turn
   // the workspace red (src/api.ts contributedViolations carries the mark)
   violations.push(...extra.filter(v => !v.warning))
+  // a module's line and a skill's description: the workspace's own fail, a package's warn (agentLines.ts)
+  const agentLines = agentLineFindings(root)
+  violations.push(...agentLines.violations)
+  for (const w of agentLines.warnings) console.log(w)
   for (const s of strays) {
     console.log(`⚠ ${s.file} — unrecognized file in ${s.collection} folder${s.note ? ` (${s.note})` : ""}`)
   }

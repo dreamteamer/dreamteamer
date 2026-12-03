@@ -80,6 +80,16 @@ export const LISTING_END = "<!-- dreamteamer:listing:end -->"
  */
 export const AGENT_FILE_BYTES = 32768
 
+/**
+ * The size past which compile warns about the workspace's own rules (DREAMTEAMER.md) alone: every
+ * session reads them whole, first. A line belongs there only if breaking it does damage before a skill
+ * could load, or it is the trigger that loads a skill or dispatches an agent.
+ */
+export const RULES_FILE_BYTES = 8192
+
+/** An extension's orientation paragraph is printed BEFORE the rules in every agent file: one sentence. */
+export const ORIENTATION_PARAGRAPH_CAP = 300
+
 /** Layout options that take a FIELD, named for the role it plays; and the ones that take a template. */
 export const FIELD_OPTIONS = ["color_by", "group_by", "lanes_by", "start", "end", "lat", "lng"]
 

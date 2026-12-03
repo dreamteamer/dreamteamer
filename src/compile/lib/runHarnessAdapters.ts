@@ -5,6 +5,7 @@ import { dump, load } from "../../lib/yaml.ts"
 import type { Entry, LoadedExtension, Manifest } from "../../types.ts"
 import { buildCollectionsIndex } from "./buildCollectionsIndex.ts"
 import { buildModulesIndex } from "./buildModulesIndex.ts"
+import { emptyPackageCollections } from "./emptyPackageCollections.ts"
 import { flat } from "./harnessMarkers.ts"
 import {
   AGENT_FILE_BYTES,
@@ -16,6 +17,7 @@ import {
   KNOWN_HARNESSES,
   LISTING_BEGIN,
   LISTING_END,
+  RULES_FILE_BYTES,
 } from "../consts.ts"
 import { renderContributions } from "./renderContributions.ts"
 import { escapeRe } from "../../lib/escapeRe.ts"
@@ -84,12 +86,11 @@ export function runHarnessAdapters({
   const skillsIndex = buildSkillsIndex(entries)
   // what every orientation block carries beyond the schema: the source kinds extensions add, and the
   // one paragraph each may contribute about itself
-  const verbs = new Map(extensions.map(e => [e.name.replace(/^@[^/]+\//, ""), Object.keys(e.commands ?? {}).sort()]))
   const orientation = orientationBlock(sourceLayout, namespaces, version, {
     kinds,
     paragraphs: contributions.paragraphs,
   })
-  const listing = (flavor: string): string => listingBlock(flavor, skillsIndex, entries, workspaceModule, verbs)
+  const listing = (flavor: string): string => listingBlock(root, flavor, skillsIndex, entries, workspaceModule)
 
   // claude-code: native skills/agents/commands dirs + CLAUDE.md block
   if (on("claude-code")) {
@@ -216,6 +217,13 @@ export function runHarnessAdapters({
     )
   }
 
+  // the rules ALONE: the file warning above can stay quiet in a small workspace whose rules have grown
+  const ruleBytes = instructions ? Buffer.byteLength(instructions) : 0
+  if (ruleBytes > RULES_FILE_BYTES)
+    console.warn(
+      `⚠ ${INSTRUCTIONS_SOURCE} is ${ruleBytes.toLocaleString("en-US")} bytes, over ${RULES_FILE_BYTES.toLocaleString("en-US")} — every session reads it whole, first. A line stays only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; move procedures, reasons and one role's rules into a skill or an agent definition.`
+    )
+
   return { outputs, blocks, summary }
 }
 
@@ -287,24 +295,25 @@ function buildCommandsIndex(entries: Map<string, Entry>): SkillRow[] {
  * and does.
  */
 function collectionsSection(
+  root: string,
   index: CollectionRow[],
   modules: ModuleRow[],
   workspaceModule: string,
-  verbs: Map<string, string[]>
+  entries: Map<string, Entry>
 ): string[] {
   if (!index.length) return []
   const lines = [
-    "MODULES AND THEIR COLLECTIONS — what this workspace is for, one area at a time. A module ships",
-    "one domain: its collections (the nouns) and the skills and commands that work on them. Each",
-    "collection is one line: what a record is, and when to come to it. The descriptor at",
-    "`.dreamteamer/collections/<name>.collection.yaml` is the authority on fields, id shape and",
-    "defaults — read it before writing a kind you have not written this session. Create records",
-    "with `dt add <collection>`: it generates the id and rejects invalid writes before disk.",
-    "`dt run <module>` lists a module's scripts; `dt help` lists the verbs an extension adds.",
+    "MODULES AND THEIR COLLECTIONS — one line per collection: what a record is, and when to come to it. Read",
+    "`.dreamteamer/collections/<name>.collection.yaml` before writing a kind for the first time this session;",
+    "`dt add <collection>` generates the id and rejects an invalid write before disk.",
   ]
-  const data = index.filter(c => !c.systemGroup)
-  // SYSTEM COLLECTIONS FIRST, and `collections` — the schema every other collection is written in —
-  // before them all: a session reading cold meets the schema of schemas before any domain
+  // an installed package's collection nobody has written a record into: a NAME, not a line
+  // (emptyPackageCollections.ts says when a collection counts as one)
+  const quiet = emptyPackageCollections(root, entries, modules)
+  const data = index.filter(c => !c.systemGroup && !quiet.has(c.name))
+  // SYSTEM COLLECTIONS: names only, `collections` — the schema every other collection is written in —
+  // first. Each one's sentence is in the using-dreamteamer skill; the two rules that do damage before a
+  // skill loads (a system write commits itself; `.dreamteamer/` is build output) stay on the line.
   const sys = index
     .filter(c => c.systemGroup)
     .sort((a, b) => Number(b.name === "collections") - Number(a.name === "collections") || a.name.localeCompare(b.name))
@@ -313,32 +322,38 @@ function collectionsSection(
     const kept = sys.filter(c => !c.generated).map(c => c.name)
     lines.push(
       "",
-      `**System collections** — the SAME verbs (add · set · rm · rename · list · get), plus \`dt add-field\`/\`set-field\`/\`rm-field\`/\`rename-field <collection>\`. A system write COMMITS ITSELF, in the repo holding the source; a record write does not (\`dt commit\` publishes).${system.length ? ` Never hand-edit \`.dreamteamer/\` — it is build output: ${system.join(" · ")}.` : ""}${kept.length ? ` Records you edit like any other: ${kept.join(" · ")}.` : ""}`
+      `**System collections** — the record verbs, plus \`dt add-field\`/\`set-field\`/\`rm-field\`/\`rename-field\`; a system write commits itself.${system.length ? ` Never hand-edit \`.dreamteamer/\`, it is build output: ${system.join(" · ")}.` : ""}${kept.length ? ` Records you edit like any other: ${kept.join(" · ")}.` : ""} Each is described in the \`using-dreamteamer\` skill.`
     )
-    for (const c of sys) lines.push(collectionLine(c))
   }
   const isWs = (m: ModuleRow): boolean => m.path === `modules/${workspaceModule}/`
-  // a module with no collection of its own still heads a group when it ships anything a session can
-  // use: its sentence is then the only trace of it in this file
+  const listed = (m: ModuleRow): boolean => data.some(c => c.module === m.id)
+  // the engine's own module is the system collections line, and is named nowhere else
+  const engine = new Set(index.filter(c => c.systemGroup).map(c => c.module))
   const groups = modules
-    .filter(m => {
-      const own = index.filter(c => c.module === m.id)
-      return (
-        own.some(c => !c.systemGroup) ||
-        (!own.length &&
-          (m.skills.length || m.commands.length || m.bin.length || m.scripts.length || verbs.get(m.id)?.length))
-      )
-    })
+    .filter(listed)
     .sort((a, b) => Number(isWs(b)) - Number(isWs(a)) || a.title.localeCompare(b.title))
   for (const m of groups) {
     const where = [
       `\`${m.id}\``,
-      m.path ? m.path.replace(/\/$/, "") : "the workspace root",
+      // an installed package's path is its id under node_modules — nothing a session acts on
+      ...(m.path && m.location !== "node_modules" ? [m.path.replace(/\/$/, "")] : []),
       ...(m.namespaces.length ? [`namespaces: ${m.namespaces.join(" · ")}`] : []),
     ]
     lines.push("", `**${m.title}** (${where.join(" · ")})${m.description ? ` — ${m.description}` : ""}`)
     for (const c of data.filter(c => c.module === m.id)) lines.push(collectionLine(c))
   }
+  if (quiet.size)
+    lines.push("", `No records yet (read the descriptor before the first write): ${[...quiet].sort().join(" · ")}.`)
+  // a module with no collection listed above heads no group; its id stays findable for `dt run`
+  const others = modules
+    .filter(m => !listed(m) && !engine.has(m.id))
+    .map(m => m.id)
+    .sort()
+  if (others.length)
+    lines.push(
+      "",
+      `Also installed, with no collection listed above: ${others.map(o => `\`${o}\``).join(" · ")}. The harness lists their skills and commands; \`dt run <module>\` and \`dt help\` list the rest.`
+    )
   return lines
 }
 
@@ -379,11 +394,13 @@ function templatesSection(entries: Map<string, Entry>): string[] {
     rows.push({ name: d.name ?? m[1], description: flat(d.description) })
   }
   if (!rows.length) return []
-  rows.sort((a, b) => a.name.localeCompare(b.name))
+  // NAMES ONLY: a mixin's sentence is its descriptor's (`dt get mixins/<name>`), read by whoever adds one
   return [
     "",
-    "MIXINS — partial descriptors merged into the collections that list them:",
-    ...rows.map(r => `- ${r.name}${r.description ? ` — ${r.description}` : ""}`),
+    `MIXINS — field sets a collection merges by naming them in \`mixins\` (\`dt get mixins/<name>\`): ${rows
+      .map(r => r.name)
+      .sort()
+      .join(" · ")}.`,
   ]
 }
 
@@ -485,14 +502,14 @@ function orientationBlock(
  * Commands: only claude-code discovers them, so every other flavor gets the list.
  */
 function listingBlock(
+  root: string,
   flavor: string,
   skillsIndex: SkillRow[],
   entries: Map<string, Entry>,
-  workspaceModule: string,
-  verbs: Map<string, string[]>
+  workspaceModule: string
 ): string {
   const lines = [
-    ...collectionsSection(buildCollectionsIndex(entries), buildModulesIndex(entries), workspaceModule, verbs),
+    ...collectionsSection(root, buildCollectionsIndex(entries), buildModulesIndex(entries), workspaceModule, entries),
     ...templatesSection(entries),
     ...bindingsSection(entries),
   ]

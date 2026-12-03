@@ -196,6 +196,20 @@ compile decided. The order explains most "why does the compiled file say that" q
 **Read the compiled file to know what IS; edit the source to change it.** `compiled.defaults` is
 the diff between what you wrote and what holds.
 
+## the system collections, one sentence each
+
+The listing in every agent file names them on one line; this is what each one is.
+
+- **collections** — a typed set of records: what one record is, where it lives, how it is drawn. Use when a new kind of thing has to be kept, or a collection's shape or display changes.
+- **agents** — a job that runs in a fresh context with its own tools, dispatched by its `description`. Use when a job needs its own context: a long search, a review, an isolated build.
+- **command-bindings** — a command applied to a collection, and the record state that makes it available or done. Use when a command acts on the records of one collection.
+- **commands** — a procedure started by typing its name after a slash: the entry, not the steps. Use when a job should start on one typed word, or a chain of jobs is gated on a record.
+- **mixins** — a partial descriptor merged into every collection that lists it in `mixins`. Use when several collections in one module need the same fields. Read one with `dt get mixins/<name>`.
+- **modules** — a module this workspace compiled: where its sources sit, what it declares. Its `description` is its one line in every agent file, at most 120 characters (`dt check`).
+- **repos** — a git repository this workspace knows about, and where its clone lives. Its records are ordinary committed files, not build output.
+- **skills** — a procedure a session loads on its own when its situation matches its `description`, which every harness lists at session start: at most 250 characters (`dt check`).
+- **ui-views** — a named way to draw a collection, a record or a page: a route, a scope, a filter.
+
 ## the system and field verbs — writes through a compile gate
 
 The sanctioned way to write schema without hand-editing. Every verb round-trips through a
