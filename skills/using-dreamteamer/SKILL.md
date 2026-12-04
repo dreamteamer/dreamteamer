@@ -1,6 +1,6 @@
 ---
 name: using-dreamteamer
-description: always load first in a dreamteamer workspace — reading, writing and committing records, and changing what the workspace keeps or does (collections and fields, skills, commands, agents, ui-views, component code). Also when deciding which of those a request should become, when a compile or check error names a source file, or when a request names a new kind of thing to keep. Also for a brand-new or just-installed workspace, dreamteamer over existing data, or "help me set this up" — making the installed modules work on this machine.
+description: "Load first in a dreamteamer workspace. Use when reading, writing or committing records; changing collections, fields, skills, commands, agents or views; a compile or check error; setting up a workspace or module; or something does not work."
 ---
 
 # using dreamteamer
@@ -26,7 +26,7 @@ unsure which skill owns the job in front of you.
 | schemas (read) | `.dreamteamer/collections/*.collection.yaml` | the single source of truth for what exists and its shape. **never edit under `.dreamteamer/`** — generated and gitignored |
 | provenance | `.dreamteamer/manifest.yaml` | which module shipped which entry |
 | sources (write) | `modules/<module>/<kind>/` — **including the workspace's own**, the `dreamteamer.workspace_module` named in `package.json` | a source folder at the workspace ROOT is a compile error (whenever `workspace_module` is set — every `dt init` workspace); same-name collisions across modules too. after ANY source change: `dt compile` |
-| instructions (write) | `DREAMTEAMER.md` at the root | compiled into `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` after the orientation paragraph and before the generated listing; those three are gitignored, so a rule written into them reaches no clone |
+| instructions (write) | `DREAMTEAMER.md` at the root | compiled into `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` after the orientation paragraph and before the generated listing; those three are gitignored, so a rule written into them reaches no clone. A line stays in `DREAMTEAMER.md` only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; a procedure, a reason, or a rule for one role goes into a skill or an agent definition. |
 | records (write) | `data/…`, per each descriptor's `storage.path` | the CLI writes them validated; hand-edits are legal and owe `dt check` |
 
 - a record is a `<id>.<suffix>.<ext>` file (or a folder, for folder-shape collections). **the id
@@ -233,11 +233,18 @@ unmeasured (where a number genuinely cannot be known before the run, the plan sa
 9. **nothing module-shipped names a person, an account or a machine path.** per-install values
    are `${env:VAR}` templates plus a declared var, rendered only by `dt resolve`
    (`references/records.md`).
-10. **commit discipline: scope to what YOU wrote** — `dt commit <collection>/<id> …` — and never
+10. **commit discipline: scope to what YOU wrote** — records by id, `dt commit <collection>/<id> …`, never by collection — and never
     `git add -A`, `git add .` or `git commit -a`: a blanket add silently sweeps another session's
     pending work under your subject. commit when a logical change is complete — records via
     `dt commit`, sources via `git add <specific paths>`; `dt status` says what is pending, and
     `dt check` runs after bulk edits.
+
+11. **search the collections before inventing anything** — a defect in an issues collection, a
+    state or field in the collection's descriptor, a finding in the research records, a choice in
+    `decisions` (`references/before-you-build.md`).
+12. **when something does not work, run the workspace's doctor first** — `npm run doctor` where
+    `package.json` defines one, else `dt doctor` — and report a missing capability
+    rather than working around it (`references/setup.md`).
 
 ## common mistakes
 

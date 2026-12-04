@@ -18,3 +18,30 @@ export function collectionLineLength(d: { description?: unknown; use_when?: unkn
       .trim().length
   return flat(d.description) + flat(d.use_when)
 }
+
+/**
+ * A module's ONE LINE — its `dreamteamer.description` (else its npm `description`), printed under its
+ * title and above its collection lines, which already say what each record is. One clause: what the
+ * module is for. Counted as `flatLength` counts.
+ */
+export const MODULE_LINE_CAP = 120
+
+/**
+ * A skill's `description` (plus `when_to_use`, which Claude Code appends to it) is its only trigger, and
+ * every harness lists it at session start under a character budget (Claude Code: 1% of the context
+ * window; past it, descriptions are dropped). Room for what the skill is for and the words a request
+ * would contain; not for its history or its procedure.
+ */
+export const SKILL_DESCRIPTION_CAP = 250
+
+/** Characters after collapsing whitespace runs and trimming — the one count every cap here uses. */
+export function flatLength(...parts: unknown[]): number {
+  return parts.reduce<number>(
+    (n, s) =>
+      n +
+      String(s ?? "")
+        .replace(/\s+/g, " ")
+        .trim().length,
+    0
+  )
+}

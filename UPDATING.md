@@ -22,6 +22,21 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.56.0 — one capped line per module, capped skill descriptions, no line for an empty collection
+
+**The listing in CLAUDE.md, AGENTS.md, GEMINI.md and the Cursor rule is shorter.** `dt compile` rewrites it: a module's head line is its title, id, namespaces and its one-line description, with its path only when the module is your own; an installed package's collection that holds no record yet is a name on one "No records yet" line until its first record; a module with no collection listed is named on one "Also installed" line; the system collections and the mixins are one line of names each (`using-dreamteamer` holds each system collection's sentence). Nothing to do.
+
+**`dt check` now fails a module of your own whose description is over 120 characters, and a skill of your own whose description is over 250.** Both are counted with whitespace collapsed. The message names the file to edit: the module's `package.json` (`dreamteamer.description`) or the skill's `SKILL.md`.
+- An installed module or skill over a cap is a warning naming the package, never a failure: update it (`dt update`). Every module of the `dreamteamer-modules` repository released on or after this engine fits; `@dreamteamer/web`, `ui`, `http` and `setup`, released from other repositories, still warn until their next release.
+- Your own: say what the module is for in one line, and in a skill's description what it does and when to load it; move the procedure into the body.
+- Update your modules before the engine, and `dt check` stays clean through the upgrade apart from your own sources.
+
+**`dt compile` warns when DREAMTEAMER.md is over 8,192 bytes, and when an extension's orientation paragraph is over 300 characters.** It still exits 0. A line stays in DREAMTEAMER.md only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; `using-dreamteamer` and the README say so. Several rules a rules file often repeats now ship in the modules that own them (see their UPDATING notes), so you can drop them from yours.
+
+**`using-dreamteamer` gains three rules:** commit records by id, never by collection; search the collections before inventing a field, a state or a record; run the workspace's own doctor first when something does not work.
+
+---
+
 ## 0.55.0 — rules before the listing, one line per collection
 
 **The agent files are reordered and the listing is one line per collection.** `dt compile` rewrites CLAUDE.md, AGENTS.md, GEMINI.md and the Cursor rule: the orientation paragraph, then your DREAMTEAMER.md, then the listing in a block of its own. The three blocks are written at the top of each root file; anything you wrote in one of those files yourself is kept and now follows the three blocks. Nothing to do.

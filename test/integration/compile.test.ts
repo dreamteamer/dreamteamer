@@ -548,8 +548,8 @@ describe("the orientation block names the workspace", () => {
     assert.match(block, /^- widgets — a widget\.$/m)
     // ⚠ ASSERTED ON THE TWO FACTS, not on the sentence byte-for-byte: pinning the wording of a
     // generated line makes every reword a fixture edit.
-    assert.match(block, /System collections\*\* — the SAME verbs/)
-    assert.match(block, /A system write COMMITS ITSELF/)
+    assert.match(block, /System collections\*\* — the record verbs/)
+    assert.match(block, /a system write commits itself/)
     assert.doesNotMatch(block, /schema-ops only/)
     // the order inside the block is harness-order.test.js's; here, only that no module group lists one
     const modules = block.slice(block.indexOf("**Default**"))
@@ -1364,16 +1364,13 @@ describe("the orientation block is grouped by module", () => {
     assert.equal(dtCheck(ws.root).code, 0, "a namespaced command is a valid system record")
   })
 
-  test("a skills-only module is a group of its own — a domain with techniques and no nouns", () => {
+  test("a skills-only module heads no group: its id is on the one line of modules with no collection listed", () => {
     const ws = uncompiled()
     writeModule(ws.root, "toolbelt", { description: "Techniques, no nouns." })
     skill(ws.root, "toolbelt", "probing")
     assert.equal(compileQuietly(ws.ws).code, 0)
-    assert.match(
-      blockOf(ws),
-      /^\*\*Toolbelt\*\* \(`toolbelt` · modules\/toolbelt\) — Techniques, no nouns\.$/m,
-      "its sentence is its whole entry"
-    )
+    assert.doesNotMatch(blockOf(ws), /^\*\*Toolbelt\*\*/m, "no head line: the harness lists its skills")
+    assert.match(blockOf(ws), /^Also installed, with no collection listed above: [^\n]*`toolbelt`/m)
   })
 
   test("npm's own `description` is the fallback for a module's sentence, in the record and in the block", () => {
@@ -1417,17 +1414,22 @@ describe("the orientation block is grouped by module", () => {
     )
     const { code, warnings } = compileQuietly(ws.ws)
     assert.equal(code, 0)
-    assert.match(blockOf(ws), /^- bare$/m)
+    assert.match(blockOf(ws), /^MIXINS — [^\n]*: [^\n]*\bbare\b/m, "named on the one mixins line")
     assert.ok(
       warnings.some(w => w.includes("mixin bare has no description")),
       warnings.join("\n")
     )
   })
 
-  test("the engine's own two mixins carry a sentence — nothing shipped renders bare", () => {
-    const block = blockOf(workspace())
-    assert.match(block, /^- docs — /m)
-    assert.match(block, /^- entity — /m)
+  test("the mixins are one line of names: a mixin's sentence is its descriptor's", () => {
+    const ws = workspace()
+    const block = blockOf(ws)
+    assert.match(block, /^MIXINS — [^\n]*`dt get mixins\/<name>`[^\n]*: docs · entity\.$/m)
+    assert.doesNotMatch(block, /^- (docs|entity) — /m)
+    assert.ok(
+      load<any>(readFile(ws.root, ".dreamteamer/mixins/docs.mixin.yaml")).description,
+      "the sentence stays on the descriptor"
+    )
   })
 
   // `repos` is an engine collection marked `internal: true`, so it renders in the system section —
@@ -1439,8 +1441,8 @@ describe("the orientation block is grouped by module", () => {
     assert.ok(dflt > 0, block)
     assert.match(
       block.slice(0, dflt),
-      /^- repos — [^\n]* Use when [^\n]*`path`/m,
-      "repos and its use when sit with the system collections"
+      /^\*\*System collections\*\*[^\n]*Records you edit like any other: repos\./m,
+      "repos is named on the system line, as records, not build output"
     )
     assert.doesNotMatch(block.slice(dflt), /^- repos — /m, "repos must not render as a domain collection at all")
     const d = load<any>(readFile(ws.root, ".dreamteamer/collections/repos.collection.yaml"))
@@ -1456,7 +1458,6 @@ describe("the orientation block is grouped by module", () => {
     assert.equal(compileQuietly(ws.ws).code, 0)
     const block = blockOf(ws)
     assert.doesNotMatch(block, /close-month|helper\.py|\.keep/, "no entry point is printed in the listing")
-    assert.match(block, /`dt run <module>` lists a module's scripts/)
     assert.deepEqual(load<any>(readFile(ws.root, ".dreamteamer/modules/hr.module.yaml")).bin, ["bin/close-month.py"])
     assert.match(block, /^\*\*Hr\*\* [^\n]*\n- hr\/positions/m, "no runs: line under the heading")
   })
@@ -1477,7 +1478,7 @@ describe("the orientation block is grouped by module", () => {
     })
     for (const f of ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursor/rules/dreamteamer.mdc"])
       assert.doesNotMatch(readFile(ws.root, f), /^ {4}write:|required name|enum\(2\)/m, f)
-    assert.match(blockOf(ws), /read it before writing a kind you have not written this session/)
+    assert.match(blockOf(ws), /before writing a kind for the first time this session/)
   })
 
   test("a use_when that restates its description is warned about by name; one that names a situation is not", () => {

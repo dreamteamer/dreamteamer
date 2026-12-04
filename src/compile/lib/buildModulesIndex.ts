@@ -27,6 +27,7 @@ export function buildModulesIndex(entries: Map<string, Entry>): ModuleRow[] {
       description: flat(d.description),
       namespaces: d.namespaces ?? [],
       path: p,
+      location: String(d.location ?? ""),
       bin: d.bin ?? [],
       scripts: d.scripts ?? [],
       skills: [],

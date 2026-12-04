@@ -3,6 +3,8 @@ import type { Entry, LoadedExtension } from "../../types.ts"
 import { buildCollectionsIndex } from "./buildCollectionsIndex.ts"
 import { buildModulesIndex } from "./buildModulesIndex.ts"
 import type { Contributions, HarnessOut } from "./types.ts"
+import { ORIENTATION_PARAGRAPH_CAP } from "../consts.ts"
+import { flatLength } from "../../record/collectionLine.ts"
 
 /**
  * Run every piece of EXTENSION code the harness pass needs — contributed renderers and orientation
@@ -27,7 +29,15 @@ export function renderContributions({
     const where = (what: string): string => `extension ${e.name}: ${what}`
     try {
       const p = typeof e.orientation === "function" ? e.orientation({ entries }) : e.orientation
-      if (typeof p === "string" && p.trim()) paragraphs.push(p)
+      if (typeof p === "string" && p.trim()) {
+        paragraphs.push(p)
+        const n = flatLength(p)
+        // printed before the workspace's rules in every agent file, so a long one pushes every rule down
+        if (n > ORIENTATION_PARAGRAPH_CAP)
+          console.warn(
+            `⚠ ${where(`its orientation paragraph is ${n} characters, over ${ORIENTATION_PARAGRAPH_CAP}`)} — it is printed before the workspace's rules in every agent file. Say what the extension is in a sentence and leave the rest to its skill.`
+          )
+      }
     } catch (err) {
       throw new Error(where(`orientation failed — ${err.message}`), { cause: err })
     }

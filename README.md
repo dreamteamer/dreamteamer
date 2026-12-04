@@ -80,6 +80,8 @@ For example, say you maintain a [task list](https://github.com/dreamteamer/dream
 
 On top of that, a dreamteamer workspace is a [Git repository](https://git-scm.com/book/en/v2/Getting-Started-What-is-Git%3F). The Git log becomes your personal time machine - so you (and more importantly, your AI agents) can track how your workspace evolves, make changes in a granular manner, and revert to previous states if something goes wrong. You can also fork, clone, branch, and merge dreamteamer workspaces and the data stored inside them, creating infinite possibilities for exploration and collaboration.
 
+Your workspace's own rules go in `DREAMTEAMER.md`, which `compile` copies into `CLAUDE.md`, `AGENTS.md`, `GEMINI.md` and the Cursor rule, before the generated listing; every session reads it whole, first. A line stays in `DREAMTEAMER.md` only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; a procedure, a reason, or a rule for one role goes into a skill or an agent definition. `compile` warns when the file passes 8 KB.
+
 The best way to gain a deeper understanding of dreamteamer is to read the [using-dreamteamer skill](skills/using-dreamteamer/SKILL.md).
 
 ### Key concepts and design philosophy

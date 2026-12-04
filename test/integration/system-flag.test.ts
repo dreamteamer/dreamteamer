@@ -144,8 +144,8 @@ describe("the generated block", () => {
   })
 })
 
-describe("a module that ships only extension verbs still heads its own group", () => {
-  test("its heading carries its description, and no verbs: line — `dt help` lists an extension's verbs", () => {
+describe("a module that ships only extension verbs is named, not given a group", () => {
+  test("its id is on the one line of modules with no collection listed, and no verbs: line — `dt help` lists them", () => {
     const ws = workspace({ compile: false })
     const dir = path.join(ws.root, "node_modules", "@kits", "serve-kit")
     fs.mkdirSync(dir, { recursive: true })
@@ -169,11 +169,9 @@ describe("a module that ships only extension verbs still heads its own group", (
     const listing = /<!-- dreamteamer:listing:begin[\s\S]*?dreamteamer:listing:end -->/.exec(
       readFile(ws.root, "CLAUDE.md")
     )[0]
-    assert.match(
-      listing,
-      /^\*\*[^*]+\*\* \(`serve-kit` · node_modules\/@kits\/serve-kit\) — Serves the workspace over HTTP\.$/m
-    )
+    assert.doesNotMatch(listing, /^\*\*[^*]+\*\* \(`serve-kit`/m, "no head line")
+    assert.match(listing, /^Also installed, with no collection listed above: [^\n]*`serve-kit`/m)
     assert.doesNotMatch(listing, /verbs: |dt ping/)
-    assert.match(listing, /`dt help` lists the verbs an extension adds/)
+    assert.match(listing, /`dt run <module>` and `dt help` list the rest/)
   })
 })

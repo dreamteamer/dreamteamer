@@ -34,7 +34,13 @@ duplicate beside it is worse than the gap.
   skill; keep the *technique* if it generalizes, drop the episode.
 - **Workspace conventions** — `DREAMTEAMER.md` is compiled into every harness's instruction file,
   loaded always, and needs no trigger; a convention in a
-  skill is a convention a session might not load.
+  skill is a convention a session might not load. But only a line that passes the always-on test
+  belongs there: breaking it does damage before a skill could load, or it is the trigger that
+  loads a skill or dispatches an agent. A procedure, a reason, or a rule for one role is a skill
+  or an agent definition.
+- **A long description.** It is the skill's only trigger, and every harness lists it at session
+  start under a budget: at most 250 characters (`dt check`). A verb-first clause saying what the
+  skill is for, then "Use when" and the words a request would contain; the key use case first.
 - **Anything a validator can enforce** — automate it and save prose for judgment calls. A regex in
   `check` never gets skimmed past; a sentence does.
 - **What the model already knows.** A skill restating general knowledge costs its index line in

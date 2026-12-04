@@ -175,7 +175,7 @@ describe("dt run", () => {
     const { root, ws, at } = withTools()
     assert.equal(compileQuietly(ws).code, 0)
     assert.doesNotMatch(readFile(root, "CLAUDE.md") ?? "", /runs: |dt run tools/, "`dt run tools` prints them")
-    assert.match(readFile(root, "CLAUDE.md") ?? "", /`dt run <module>` lists a module's scripts/)
+    assert.match(readFile(root, "CLAUDE.md") ?? "", /`dt run <module>` and `dt help` list the rest/)
     assert.match(
       readFile(root, ".dreamteamer/modules/tools.module.yaml") ?? "",
       /scripts:\n\s+- die\n\s+- exit\n\s+- report/

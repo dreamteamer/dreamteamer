@@ -50,7 +50,7 @@ test("every agent file reads orientation, then the operator's rules, then the li
     const end = text.indexOf(END)
     const rule = text.indexOf("OPERATOR RULE")
     const listing = text.indexOf(LISTING_BEGIN)
-    const firstCollection = text.search(/^- collections — /m)
+    const firstCollection = text.search(/^- notes — /m)
     assert.ok(end > 0 && rule > end, `${f}: the rule follows the orientation block`)
     assert.ok(text.indexOf(INSTRUCTIONS_BEGIN) > end && text.indexOf(INSTRUCTIONS_END) < listing, f)
     assert.ok(listing > rule, `${f}: the listing follows the rule`)
@@ -63,7 +63,7 @@ test("every agent file reads orientation, then the operator's rules, then the li
   const [what, rule, first] = [
     mdc.indexOf("read the `using-dreamteamer` skill"),
     mdc.indexOf("OPERATOR RULE"),
-    mdc.search(/^- collections — /m),
+    mdc.search(/^- notes — /m),
   ]
   assert.ok(what > 0 && what < rule && rule < first, "the cursor rule: orientation, rule, listing")
 })
@@ -144,24 +144,24 @@ test("the public list of managed blocks names all three, in file order", () => {
   )
 })
 
-test("inside the listing, collections comes first, then the other system collections, then the modules", () => {
+test("inside the listing, the system collections are one line of names, collections first, then the modules", () => {
   const w = workspace({ compile: false })
   writeCollection(w.root, "notes", NOTE)
   compileQuietly(w.ws)
   const text = fs.readFileSync(path.join(w.root, "CLAUDE.md"), "utf8")
   const block = text.slice(text.indexOf(LISTING_BEGIN), text.indexOf(LISTING_END))
   const lines = block.split("\n")
-  const firstItem = lines.findIndex(l => /^- [a-z]/.test(l))
-  assert.match(lines[firstItem], /^- collections — /)
   const sysHead = lines.findIndex(l => l.startsWith("**System collections**"))
   const firstModule = lines.findIndex((l, i) => i > sysHead && /^\*\*/.test(l))
-  assert.ok(sysHead >= 0 && sysHead < firstItem)
-  const systemItems = lines
-    .slice(firstItem, firstModule)
-    .filter(l => l.startsWith("- "))
-    .map(l => l.slice(2).split(" — ")[0])
+  assert.ok(sysHead >= 0 && firstModule > sysHead, block)
+  const sys = lines[sysHead]
+  assert.ok(sys.indexOf("collections ·") < sys.indexOf("agents"), "collections is named first")
   for (const k of ["collections", "skills", "agents", "commands", "mixins", "modules", "repos"])
-    assert.ok(systemItems.includes(k), `${k} is listed with the system collections`)
+    assert.match(sys, new RegExp(`\\b${k}\\b`), `${k} is named on the system line`)
+  assert.ok(
+    !lines.some(l => /^- (collections|skills|agents|commands|mixins|modules|repos) — /.test(l)),
+    "no system collection has a line of its own"
+  )
   assert.ok(
     lines.slice(firstModule).some(l => /^- notes — /.test(l)),
     "the workspace module follows"
