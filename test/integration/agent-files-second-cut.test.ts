@@ -166,13 +166,28 @@ describe("an installed package's empty collection", () => {
     const entry = (y: string) => ({ sources: [], bytes: Buffer.from(y) })
     const entries = new Map([
       ["collections/probe-plain.collection.yaml", entry(yaml("probe-plain", "  repo: .\n"))],
-      ["collections/probe-placed.collection.yaml", entry(yaml("probe-placed", "  repo: .\n", "  path: data/probe-placed\n  suffix: thing\n  under:\n    parent: shelf\n    subfolder: placed\n"))],
+      [
+        "collections/probe-placed.collection.yaml",
+        entry(
+          yaml(
+            "probe-placed",
+            "  repo: .\n",
+            "  path: data/probe-placed\n  suffix: thing\n  under:\n    parent: shelf\n    subfolder: placed\n"
+          )
+        ),
+      ],
       ["collections/probe-elsewhere.collection.yaml", entry(yaml("probe-elsewhere", "  repo: vendor/other\n"))],
       ["collections/probe-runtime.collection.yaml", entry(yaml("probe-runtime", "  repo: .\n  runtime: true\n"))],
     ])
-    const modules = [{ id: "racks", location: "node_modules" }] as unknown as Parameters<typeof emptyPackageCollections>[2]
+    const modules = [{ id: "racks", location: "node_modules" }] as unknown as Parameters<
+      typeof emptyPackageCollections
+    >[2]
     const named = emptyPackageCollections(ws.root, entries, modules)
-    assert.deepEqual([...named], ["probe-plain"], "only the plain empty folder is named; the three unreadable ones keep their line")
+    assert.deepEqual(
+      [...named],
+      ["probe-plain"],
+      "only the plain empty folder is named; the three unreadable ones keep their line"
+    )
   })
 })
 
