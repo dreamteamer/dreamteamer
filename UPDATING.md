@@ -27,7 +27,7 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 **The listing in CLAUDE.md, AGENTS.md, GEMINI.md and the Cursor rule is shorter.** `dt compile` rewrites it: a module's head line is its title, id, namespaces and its one-line description, with its path only when the module is your own; an installed package's collection that holds no record yet is a name on one "No records yet" line until its first record; a module with no collection listed is named on one "Also installed" line; the system collections and the mixins are one line of names each (`using-dreamteamer` holds each system collection's sentence). Nothing to do.
 
 **`dt check` now fails a module of your own whose description is over 120 characters, and a skill of your own whose description is over 250.** Both are counted with whitespace collapsed. The message names the file to edit: the module's `package.json` (`dreamteamer.description`) or the skill's `SKILL.md`.
-- An installed module or skill over a cap is a warning naming the package, never a failure: update it (`dt update`). Every `@dreamteamer/*` module released on or after this engine fits.
+- An installed module or skill over a cap is a warning naming the package, never a failure: update it (`dt update`). Every module of the `dreamteamer-modules` repository released on or after this engine fits; `@dreamteamer/web`, `ui`, `http` and `setup`, released from other repositories, still warn until their next release.
 - Your own: say what the module is for in one line, and in a skill's description what it does and when to load it; move the procedure into the body.
 - Update your modules before the engine, and `dt check` stays clean through the upgrade apart from your own sources.
 
