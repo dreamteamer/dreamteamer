@@ -9,6 +9,7 @@ import path from "node:path"
 import { workspace, readFile, dt, writeModule, patchModulePkg, WS_MODULE, ENGINE_ROOT } from "../helpers/ws.ts"
 import { MODULE_LINE_CAP, SKILL_DESCRIPTION_CAP, flatLength } from "../../src/record/collectionLine.ts"
 import { renderContributions } from "../../src/compile/lib/renderContributions.ts"
+import { emptyPackageCollections } from "../../src/compile/lib/emptyPackageCollections.ts"
 
 const text = (n: number, lead = "Keeps a thing. "): string => lead + "x".repeat(n - lead.length - 1) + "."
 const listingOf = (root: string): string =>
@@ -157,6 +158,21 @@ describe("an installed package's empty collection", () => {
     const l = listingOf(ws.root)
     assert.match(l, /^- probe-shelves — /m, "overlaid by the workspace: its own")
     assert.match(l, /^- probe-bins — /m, "an env-pointed root is not read")
+  })
+  test("keeps its line when its records are placed under a parent, live in another repository or in runtime storage", () => {
+    const ws = workspace({ compile: false })
+    const yaml = (name: string, compiled: string, storage = `  path: data/${name}\n  suffix: thing\n`): string =>
+      `name: ${name}\nstorage:\n${storage}compiled:\n  module: racks\n${compiled}`
+    const entry = (y: string) => ({ sources: [], bytes: Buffer.from(y) })
+    const entries = new Map([
+      ["collections/probe-plain.collection.yaml", entry(yaml("probe-plain", "  repo: .\n"))],
+      ["collections/probe-placed.collection.yaml", entry(yaml("probe-placed", "  repo: .\n", "  path: data/probe-placed\n  suffix: thing\n  under:\n    parent: shelf\n    subfolder: placed\n"))],
+      ["collections/probe-elsewhere.collection.yaml", entry(yaml("probe-elsewhere", "  repo: vendor/other\n"))],
+      ["collections/probe-runtime.collection.yaml", entry(yaml("probe-runtime", "  repo: .\n  runtime: true\n"))],
+    ])
+    const modules = [{ id: "racks", location: "node_modules" }] as unknown as Parameters<typeof emptyPackageCollections>[2]
+    const named = emptyPackageCollections(ws.root, entries, modules)
+    assert.deepEqual([...named], ["probe-plain"], "only the plain empty folder is named; the three unreadable ones keep their line")
   })
 })
 
