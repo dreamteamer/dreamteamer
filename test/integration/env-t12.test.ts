@@ -137,3 +137,39 @@ test("cr-dt-012 t12 secret-template-error: a template naming a secret key throws
     assert.doesNotMatch(String(thrown), /tok-t12-synthetic/)
   }
 })
+
+test("cr-dt-012 t13 scope-stated-user-kept: a module's stated scope user stays on the built env record whatever the module order, so a package.json scope workspace on the key is refused naming both", () => {
+  const fx = envFixture({ otherItems: { LAYERS_KEY: LAYERS_ITEMS.LAYERS_KEY } })
+  const itemOf = (pkg: string) =>
+    path.join(fx.root, "node_modules", "@synthetic", pkg, "env-items", "LAYERS_KEY.item.yaml")
+  const plainPkg = path.join(fx.root, "node_modules", "@synthetic", "plain", "package.json")
+  const base = fs.readFileSync(itemOf("layers"), "utf8")
+  const plainBase = fs.readFileSync(plainPkg, "utf8")
+  const plainWith = (env: unknown[]) => {
+    const p = JSON.parse(plainBase) as { dreamteamer: { env: unknown[] } }
+    p.dreamteamer.env = env
+    fs.writeFileSync(plainPkg, JSON.stringify(p, null, "\t"))
+  }
+  // `scope: user` stated by the module sorted first (layers), then by the one sorted second (other)
+  for (const [stating, silent] of [
+    ["layers", "other"],
+    ["other", "layers"],
+  ]) {
+    fs.writeFileSync(itemOf(stating), `${base}scope: user\n`)
+    fs.writeFileSync(itemOf(silent), base)
+    plainWith(["PLAIN_KEY"])
+    const ok = run(fx, ["compile"])
+    assert.equal(ok.code, 0, `${stating} states user, ${silent} none: they agree\n${ok.out}`)
+    assert.equal(
+      JSON.parse(run(fx, ["get", "env/LAYERS_KEY", "--json"]).stdout).scope,
+      "user",
+      `${stating} states user: the record keeps it`
+    )
+    plainWith(["PLAIN_KEY", { name: "LAYERS_KEY", scope: "workspace" }])
+    const c = run(fx, ["compile"])
+    assert.notEqual(c.code, 0, `${stating} states user, plain's package.json workspace: refused\n${c.out}`)
+    assert.match(c.out, /LAYERS_KEY is declared by .* and by .* with another scope — they must agree/)
+    assert.match(c.out, /@synthetic\/plain's dreamteamer\.env/, "names the package.json entry")
+    assert.match(c.out, /env\/LAYERS_KEY/, "names the env record")
+  }
+})

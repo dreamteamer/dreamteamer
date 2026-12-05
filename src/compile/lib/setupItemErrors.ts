@@ -276,6 +276,10 @@ export function setupItemErrors(
     const r: Record<string, unknown> = {}
     for (const k of TEXT) if (first.fields[k] !== undefined) r[k] = first.fields[k]
     for (const [k, v] of Object.entries(performer.fields)) if (!BUILT.includes(k)) r[k] = v
+    // a scope any declaration states stays on the record (they agree, above), so compile's shared-key
+    // check compares it with a package.json entry whatever the order of the modules' names
+    const scoped = decls.find(d => d.fields.scope !== undefined)
+    if (r.scope === undefined && scoped) r.scope = scoped.fields.scope
     if (KEY_ID.test(id) && (first.fields.kind === "env-var" || first.fields.kind === "path")) r.env = id
     r.needed = decls.some(d => (d.fields.needed ?? "required") === "required") ? "required" : "optional"
     for (const k of ["needed_by", "depends_on"]) if (union(k).length) r[k] = union(k)
