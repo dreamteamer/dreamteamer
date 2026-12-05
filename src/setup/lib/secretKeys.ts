@@ -36,6 +36,23 @@ export function isSecret(key: string, decls: EnvDecl[]): boolean {
  */
 export const isSecretPath = (_key: string, decls: EnvDecl[]): boolean => decls.some(d => d.input === "secret-path")
 
+/** Each installed module's `dreamteamer` block, by package name (the workspace's own excluded). */
+export function moduleManifests(ws: Workspace): { name: string; dreamteamer?: Record<string, unknown> }[] {
+  const out: { name: string; dreamteamer?: Record<string, unknown> }[] = []
+  for (const m of discoverModules(ws.root, ws.pkg).modules) {
+    if (m.root === ws.root) continue
+    try {
+      out.push({
+        name: m.name,
+        dreamteamer: JSON.parse(fs.readFileSync(path.join(m.root, "package.json"), "utf8")).dreamteamer,
+      })
+    } catch {
+      /* an unreadable package declares nothing */
+    }
+  }
+  return out
+}
+
 /**
  * Every declaration of every env key in this workspace, gathered once: the compiled setup items, each
  * module's and the workspace's `dreamteamer.env` / `vars` entries, and the loaded units' inputs.
@@ -67,16 +84,7 @@ export function envDeclarations(ws: Workspace): Map<string, EnvDecl[]> {
           scope: e.scope,
         })
   }
-  for (const m of discoverModules(ws.root, ws.pkg).modules) {
-    if (m.root === ws.root) continue
-    let pkg: { dreamteamer?: Record<string, unknown> }
-    try {
-      pkg = JSON.parse(fs.readFileSync(path.join(m.root, "package.json"), "utf8"))
-    } catch {
-      continue
-    }
-    entriesOf(m.name, pkg.dreamteamer)
-  }
+  for (const m of moduleManifests(ws)) entriesOf(m.name, m.dreamteamer)
   entriesOf("the workspace", ws.pkg.dreamteamer as Record<string, unknown> | undefined)
   for (const e of ws.extensions ?? [])
     for (const u of e.setup ?? [])

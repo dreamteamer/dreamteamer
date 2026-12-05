@@ -251,6 +251,10 @@ workspace verbs:
               and their same-unit dependencies; a permission item is the owner's act, printed, never
               run. [--json] the result as data.
               Exit 0 done (pending and blocked steps printed) · 1 a unit's apply failed · 2 usage · 3 a required input missing
+  env         [<module>] every env key each installed module needs: required or optional, its state,
+              and the layer it is read from — the shell, this workspace's .env, the user file
+              (~/.config/dreamteamer/env) or an item's default. Never a value. [--json] the rows.
+              Exit 0 · 2 usage
   status      workspace status: compiled runtime freshness, per-module channel/ref, staleness
   run         <module> [<script> [<arg>…]]   run a script a module declares (dreamteamer.scripts) by
               NAME, never by its path inside the package: on this node, at the workspace root, every

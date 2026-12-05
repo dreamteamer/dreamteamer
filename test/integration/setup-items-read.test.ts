@@ -302,16 +302,20 @@ test("cr-dt-011 setupStatus offline: setupStatus makes no network call, writes n
     /^System Settings › Privacy & Security › Full Disk Access: switch on FiveHelper, and no other program\./
   )
   for (const i of out.items)
+    // cr-dt-012 Task 7: each row also carries its env key, source and hides (null, null, [] for a keyless item)
     assert.deepEqual(Object.keys(i).sort(), [
       "detail",
       "download",
+      "env",
       "evidence",
+      "hides",
       "id",
       "instruction",
       "kind",
       "modules",
       "needed",
       "performer",
+      "source",
       "state",
       "unit",
       "units",
