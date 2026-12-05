@@ -4,7 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { isSecret, isSecretPath } from "../../src/setup/lib/secretKeys.ts"
 
-const item = (fields: Record<string, unknown> = {}) => ({ from: "env-setup-items/m/x", ...fields })
+const item = (fields: Record<string, unknown> = {}) => ({ from: "env/X", ...fields })
 
 test("cr-dt-012 p-secret-suffix-floor: each secret suffix is secret with no declaration saying otherwise", () => {
   for (const s of ["_TOKEN", "_SECRET", "_PASSWORD", "_API_KEY", "_PRIVATE_KEY"]) {

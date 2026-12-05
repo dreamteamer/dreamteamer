@@ -13,8 +13,8 @@ import { envCommand } from "../../src/commands/envCommand.ts"
 
 const ITEMS = {
   ...LAYERS_ITEMS,
-  "files-folder": { name: "Files folder", kind: "path", env: "FILES_FOLDER", input: "path" },
-  "layers-ws": { name: "Layers workspace key", kind: "env-var", env: "LAYERS_WS", scope: "workspace" },
+  FILES_FOLDER: { name: "Files folder", kind: "path", input: "path" },
+  LAYERS_WS: { name: "Layers workspace key", kind: "env-var", scope: "workspace" },
 }
 const ROWS = (scope?: string) => ({
   layersPkg: {
@@ -256,7 +256,7 @@ test("cr-dt-012 p-unset-falls-to-default: after dt env unset, an optional item w
   const fx = envFixture({
     items: {
       ...LAYERS_ITEMS,
-      "layers-req": { name: "Layers required", kind: "env-var", env: "LAYERS_REQ", default: "fallback" },
+      LAYERS_REQ: { name: "Layers required", kind: "env-var", default: "fallback" },
     },
   })
   writeUserFile(fx.home, "LAYERS_LANG=fr\nLAYERS_REQ=held-synthetic\n")

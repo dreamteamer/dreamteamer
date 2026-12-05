@@ -23,7 +23,7 @@ export interface EnvRow {
   state: string
   source: EnvRowSource
   hides: ("workspace" | "user")[]
-  /** the other modules that need the key */
+  /** the other modules that need the key: its env record's `modules`, plus any package.json names of it */
   also: string[]
   secret: boolean
   secretPath: boolean
@@ -33,7 +33,7 @@ export interface EnvRow {
   input?: "string" | "path" | "rows" | "secret-path"
   values?: string[]
   example?: string
-  /** the setup item that declares the key */
+  /** the env record that declares the key, as its ref `env/<id>` (ENV D28) */
   item?: string
   /** a rows key's row count */
   rows?: number
@@ -76,9 +76,11 @@ function manifests(ws: Workspace): Map<string, ManifestKey[]> {
 /**
  * Every key each installed module needs, with its state and source (cr-dt-012, ENV D7, D14, D15): one
  * block per module with env-var or path items or `dreamteamer.env` / `vars` keys, plus the workspace's
- * own. An item's state is its computed state from the one setup snapshot, the word `dt list
- * env-setup-items` prints; a `package.json`-only key reads `set` or `missing`. No network call, no file
- * written, and no value, length or hash in a row.
+ * own. A module's block lists every `env` record whose `modules` names it, plus its package.json keys; a
+ * key several modules need is one record, listed under each (cr-dt-011's collection `env`, ENV D30). A
+ * record's state is its one computed state from the setup snapshot, the word `dt list env` prints; a
+ * `package.json`-only key reads `set` or `missing`. No network call, no file written, and no value, length
+ * or hash in a row.
  */
 export function envStatus(
   ws: Workspace,
@@ -99,12 +101,13 @@ export function envStatus(
     if (!had) list.push(need)
     else Object.assign(had, need.item ? { item: need.item } : {}, need.entry ? { entry: need.entry } : {})
   }
-  // a key a setup item declares reads that item's state in every block that lists it
+  // a key's env record is listed under every module its `modules` names, and its one state is read in
+  // every block that lists the key
   const itemOf = new Map<string, { item: Item; ev: Evaluation }>()
   for (const x of taken.items.values()) {
     const f = x.item.fields
     if (typeof f.env !== "string" || !ENV_KINDS.has(f.kind ?? "")) continue
-    add(x.item.module, { key: f.env, item: x })
+    for (const m of x.item.modules) add(m, { key: f.env, item: x })
     if (!itemOf.has(f.env)) itemOf.set(f.env, x)
   }
   for (const [m, entries] of manifests(ws)) for (const e of entries) add(m, { key: e.name, entry: e })
@@ -139,7 +142,7 @@ export function envStatus(
         ...(input ? { input } : {}),
         ...(f?.values ? { values: f.values } : {}),
         ...(entry?.example !== undefined ? { example: entry.example } : {}),
-        ...(item ? { item: item.item.id } : {}),
+        ...(item ? { item: `env/${item.item.id}` } : {}),
         ...(input === "rows" ? { rows: rowCount(lv?.value) } : {}),
       })
     }

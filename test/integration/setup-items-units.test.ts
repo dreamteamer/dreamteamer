@@ -98,10 +98,7 @@ test("cr-dt-011 line 1: a module with no code and two items: one folded status l
     .split("\n")
     .filter(l => /^ {2}kit\s/.test(l))
   assert.equal(kitLines.length, 1, setupSection(s.stdout))
-  assert.match(
-    kitLines[0],
-    /^ {2}kit\s+configured\s+Kit token missing · Kit CLI missing\s+→ dt setup kit --item KIT_TOKEN --input KIT_TOKEN=<value>$/
-  )
+  assert.match(kitLines[0], /^ {2}kit\s+configured\s+Kit token missing · Kit CLI missing\s+→ dt env set KIT_TOKEN$/)
 
   const d = run(f.root, ["doctor"])
   const rows = block(d.stdout, "kit").split("\n").slice(1)

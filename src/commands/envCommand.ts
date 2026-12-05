@@ -27,8 +27,12 @@ const sourceText = (r: EnvRow): string =>
 
 const stateText = (r: EnvRow): string => (r.rows !== undefined ? `${r.state} · ${r.rows} rows` : r.state)
 
-/** The listing (ENV D7): a block per module, each key with needed, state and source; never a value. */
-export function renderEnv(st: EnvStatus): string[] {
+/**
+ * The listing (ENV D7): a block per module, each key with needed, state and source; never a value.
+ * `modulesOf` gives an env record's `modules` by its ref, so a block none of whose keys its own records
+ * declare reads "(package.json keys)".
+ */
+export function renderEnv(st: EnvStatus, modulesOf: (item: string) => string[] = () => []): string[] {
   const lines = [`user file: ${tilde(st.userFile)}`, ""]
   const keyW = Math.max(0, ...st.rows.map(r => r.key.length))
   const stateW = Math.max(0, ...st.rows.map(r => stateText(r).length))
@@ -39,7 +43,9 @@ export function renderEnv(st: EnvStatus): string[] {
     const gone = rows.filter(r => r.state === "missing").length
     const notes = [
       // a module none of whose keys its own items declare
-      ...(m !== WORKSPACE_BLOCK && !rows.some(r => r.item?.startsWith(`${short(m)}/`)) ? ["(package.json keys)"] : []),
+      ...(m !== WORKSPACE_BLOCK && !rows.some(r => r.item && modulesOf(r.item).includes(m))
+        ? ["(package.json keys)"]
+        : []),
       ...(gone ? [`${gone} missing`] : []),
     ]
     lines.push(notes.length ? `${name}   ${notes.join("   ")}` : name)
@@ -78,7 +84,7 @@ function describeKey(ws: Workspace, key: string, decls: EnvDecl[]) {
   const item = readItems(ws).find(
     i => i.fields.env === key && (i.fields.kind === "env-var" || i.fields.kind === "path")
   )
-  const module = item?.module ?? decls.find(d => d.module)?.module ?? WORKSPACE_BLOCK
+  const module = item?.modules[0] ?? decls.find(d => d.module)?.module ?? WORKSPACE_BLOCK
   const input = decls.find(d => d.input)?.input ?? "string"
   const secret = isSecret(key, decls)
   return {
@@ -307,6 +313,9 @@ export async function envCommand(args: string[], { io = null }: { io?: Term | nu
     return EXIT.usage
   }
   if (json) console.log(JSON.stringify(st, null, 2))
-  else for (const line of renderEnv(st)) console.log(line)
+  else {
+    const modules = new Map(readItems(ws).map(i => [`env/${i.id}`, i.modules]))
+    for (const line of renderEnv(st, item => modules.get(item) ?? [])) console.log(line)
+  }
   return EXIT.done
 }

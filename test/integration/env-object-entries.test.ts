@@ -62,7 +62,7 @@ test("cr-dt-012 p-workspace-object-vars-compile: a workspace object dreamteamer.
 })
 
 test("cr-dt-012 p-scope-secret-disagree-refused: two declarations of one key that disagree on secret are refused, naming both", () => {
-  const fx = envFixture({ items: { "layers-key": { ...LAYERS_ITEMS["layers-key"], secret: true } } })
+  const fx = envFixture({ items: { LAYERS_KEY: { ...LAYERS_ITEMS.LAYERS_KEY, secret: true } } })
   const pkg = path.join(fx.root, "node_modules", "@synthetic", "plain", "package.json")
   const p = JSON.parse(fs.readFileSync(pkg, "utf8"))
   p.dreamteamer.env = [{ name: "LAYERS_KEY", secret: false }]
@@ -71,12 +71,12 @@ test("cr-dt-012 p-scope-secret-disagree-refused: two declarations of one key tha
   assert.notEqual(c.code, 0, c.out)
   assert.match(
     c.out,
-    /LAYERS_KEY is declared by env-setup-items\/layers\/layers-key and by @synthetic\/plain's dreamteamer\.env with another secret — they must agree/
+    /LAYERS_KEY is declared by @synthetic\/plain's dreamteamer\.env and by env\/LAYERS_KEY with another secret — they must agree/
   )
 })
 
 test("cr-dt-012 p-scope-secret-disagree-refused: two declarations of one key that disagree on scope are refused, naming both", () => {
-  const fx = envFixture({ items: { "layers-key": { ...LAYERS_ITEMS["layers-key"], scope: "user" } } })
+  const fx = envFixture({ items: { LAYERS_KEY: { ...LAYERS_ITEMS.LAYERS_KEY, scope: "user" } } })
   const pkg = path.join(fx.root, "node_modules", "@synthetic", "plain", "package.json")
   const p = JSON.parse(fs.readFileSync(pkg, "utf8"))
   p.dreamteamer.env = [{ name: "LAYERS_KEY", scope: "workspace" }]
@@ -85,7 +85,7 @@ test("cr-dt-012 p-scope-secret-disagree-refused: two declarations of one key tha
   assert.notEqual(c.code, 0, c.out)
   assert.match(
     c.out,
-    /LAYERS_KEY is declared by env-setup-items\/layers\/layers-key and by @synthetic\/plain's dreamteamer\.env with another scope — they must agree/
+    /LAYERS_KEY is declared by @synthetic\/plain's dreamteamer\.env and by env\/LAYERS_KEY with another scope — they must agree/
   )
   // agreeing declarations compile
   p.dreamteamer.env = [{ name: "LAYERS_KEY", scope: "user" }]

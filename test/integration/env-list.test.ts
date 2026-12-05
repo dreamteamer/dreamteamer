@@ -63,16 +63,19 @@ test("cr-dt-012 l02-dt-env-per-module: every key appears under its module with n
     [row("PLAIN_KEY").module, row("PLAIN_KEY").state, row("PLAIN_KEY").source],
     ["@synthetic/plain", "set", "user"]
   )
-  // the item states are the ones dt list prints, read the same minute
-  const listed = JSON.parse(run(fx, ["list", "env-setup-items", "--json"], { env: shell }).stdout) as {
+  // each item key's row links its env record by ref, and its state is the one dt list env prints, read the
+  // same minute
+  assert.equal(row("LAYERS_KEY").item, "env/LAYERS_KEY")
+  assert.equal(row("PLAIN_KEY").item, undefined, "a package.json-only key has no record")
+  const listed = JSON.parse(run(fx, ["list", "env", "--json"], { env: shell }).stdout) as {
     id: string
     state: string
     env?: string
   }[]
   for (const r of j.rows.filter(x => x.item)) {
-    const item = listed.find(i => i.id === r.item)
-    assert.ok(item, `${r.item} is listed`)
-    assert.equal(r.state, item.state, `${r.key}: dt env and dt list agree`)
+    const item = listed.find(i => `env/${i.id}` === r.item)
+    assert.ok(item, `${r.item} is listed by dt list env`)
+    assert.equal(r.state, item.state, `${r.key}: dt env and dt list env agree`)
   }
   // the listing: a block per module, each key with needed, state and source; never a value
   const text = run(fx, ["env"], { env: shell })
@@ -98,7 +101,7 @@ test("cr-dt-012 p-unset-falls-to-default: an unset optional item with a default 
   const fx = envFixture({
     items: {
       ...LAYERS_ITEMS,
-      "layers-req": { name: "Layers required", kind: "env-var", env: "LAYERS_REQ", default: "fallback" },
+      LAYERS_REQ: { name: "Layers required", kind: "env-var", default: "fallback" },
     },
   })
   const j = envJson(fx)

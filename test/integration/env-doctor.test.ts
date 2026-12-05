@@ -40,7 +40,7 @@ test("cr-dt-012 p-doctor-scope-in-user-file: dt doctor warns when the user file 
   const fx = envFixture({
     items: {
       ...LAYERS_ITEMS,
-      "layers-ws": { name: "Layers workspace key", kind: "env-var", env: "LAYERS_WS", scope: "workspace" },
+      LAYERS_WS: { name: "Layers workspace key", kind: "env-var", scope: "workspace" },
     },
   })
   const clean = board(fx).find(c => c.name === "env")

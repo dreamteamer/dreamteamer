@@ -26,7 +26,7 @@ test("cr-dt-012 p-fresh-clone-empty-home: a fresh clone with no .env under an em
       .stdout.split("\n")
       .find(l => l.includes("Layers key")) ?? ""
   const listed = () =>
-    (JSON.parse(run(clone, ["list", "env-setup-items", "--json"]).stdout) as { env?: string; state: string }[]).find(
+    (JSON.parse(run(clone, ["list", "env", "--json"]).stdout) as { env?: string; state: string }[]).find(
       i => i.env === "LAYERS_KEY"
     )?.state
   assert.deepEqual([rowOf()?.state, rowOf()?.source], ["missing", null])

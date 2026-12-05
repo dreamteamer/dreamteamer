@@ -51,13 +51,17 @@ const UNPROBED = ["min_version"]
 export const KEY_ID = /^[A-Z][A-Z0-9_]*$/
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
-/** What every declaration of one id must say alike (ESI D18, `performer` from the env revision's review). */
+/**
+ * What every declaration of one id must say alike (ESI D18, `performer` from the env revision's review;
+ * `scope` from cr-dt-012, where `dt env set` writes the key with no flag).
+ */
 const AGREE = [
   "kind",
   "input",
   "values",
   "default",
   "secret",
+  "scope",
   "outside_workspace",
   "owner_only",
   "local",
@@ -74,6 +78,10 @@ const AGREE = [
 const TEXT = ["name", "description", "docs", "instructions"]
 /** Built from every declaration, never copied from one. */
 const BUILT = ["env", "check", "unit", "needed", "needed_by", "depends_on", "reference", ...TEXT]
+
+/** A field's value as two declarations are compared: an unstated `scope` is its default, `user`. */
+const stated = (fields: Record<string, unknown>, k: string): unknown =>
+  k === "scope" ? (fields.scope ?? "user") : fields[k]
 
 const canon = (v: unknown): string =>
   JSON.stringify(v, (_k, x) =>
@@ -246,7 +254,7 @@ export function setupItemErrors(
     )
     const [first] = decls
     for (const d of decls.slice(1)) {
-      const differs = (k: string) => canon(d.fields[k]) !== canon(first.fields[k])
+      const differs = (k: string) => canon(stated(d.fields, k)) !== canon(stated(first.fields, k))
       for (const k of AGREE.filter(differs))
         errors.push(
           `env/${id}: ${k} differs between ${fileOf(first)} and ${fileOf(d)} — one id is one requirement, declared alike by every module; ${stayOn(first.module, d.module, "rename its id or match the declaration")}`

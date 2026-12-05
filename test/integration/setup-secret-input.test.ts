@@ -154,9 +154,9 @@ test("cr-dt-012 l18-setup-secret-input: /setup:run's shipped body says a secret 
 
 test("cr-dt-012 l18-setup-secret-input: a missing secret item's next names dt env set, never a refused --input", () => {
   const fx = envFixture()
-  const token = JSON.parse(run(fx, ["get", "env-setup-items/layers/layers-token", "--json"]).stdout)
+  const token = JSON.parse(run(fx, ["get", "env/LAYERS_TOKEN", "--json"]).stdout)
   assert.equal(token.state, "missing")
   assert.equal(token.next, "dt env set LAYERS_TOKEN")
-  const key = JSON.parse(run(fx, ["get", "env-setup-items/layers/layers-key", "--json"]).stdout)
+  const key = JSON.parse(run(fx, ["get", "env/LAYERS_KEY", "--json"]).stdout)
   assert.match(key.next, /--input LAYERS_KEY=<value>$/, "an ordinary key keeps its --input")
 })

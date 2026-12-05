@@ -80,7 +80,7 @@ test("cr-dt-012 p-user-file-mode-refused: a user file group or others can read i
 
 test("cr-dt-012 l14-rule-breaking-value-refused: a path inside the workspace for an outside_workspace item, and a value outside values, are refused by rule", () => {
   const fx = envFixture({
-    items: { ...LAYERS_ITEMS, "layers-home": { ...LAYERS_ITEMS["layers-home"], outside_workspace: true } },
+    items: { ...LAYERS_ITEMS, LAYERS_HOME: { ...LAYERS_ITEMS.LAYERS_HOME, outside_workspace: true } },
   })
   const home = freshHome()
   const file = writeUserFile(home, "LAYERS_HOME=/tmp/layers-old-home\nLAYERS_LANG=en\n")
@@ -101,10 +101,9 @@ test("cr-dt-012 p-relative-path-user-file: a relative path and a relative secret
   const fx = envFixture({
     items: {
       ...LAYERS_ITEMS,
-      "layers-cred": {
+      LAYERS_CRED: {
         name: "Layers credential",
         kind: "path",
-        env: "LAYERS_CRED",
         input: "secret-path",
         needed: "optional",
       },

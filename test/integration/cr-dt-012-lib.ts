@@ -1,4 +1,4 @@
-// cr-dt-012's shared fixture: a workspace with a synthetic items package (`@synthetic/layers`) and a
+// cr-dt-012's shared fixture: a workspace with a synthetic `env` items package (`@synthetic/layers`) and a
 // package.json-only module (`@synthetic/plain`), compiled and committed, and a CLI runner with its own
 // HOME (under the run's DT_TEST_HOME) and a minimal environment, so nothing from the caller's shell or
 // home reaches a test. Invented names and values throughout.
@@ -11,31 +11,31 @@ import { dump } from "../../src/lib/yaml.ts"
 
 export const BIN = path.join(ENGINE_ROOT, "bin", "dreamteamer.js")
 
-/** The items `@synthetic/layers` ships, by file name; a test may add or replace some. */
+/** The items `@synthetic/layers` ships, by id (a key's id is the key, ESI D17); a test may add or replace some. */
 export const LAYERS_ITEMS: Record<string, Record<string, unknown>> = {
-  "layers-key": { name: "Layers key", description: "A synthetic key", kind: "env-var", env: "LAYERS_KEY" },
-  "layers-home": {
+  LAYERS_KEY: { name: "Layers key", description: "A synthetic key", kind: "env-var" },
+  LAYERS_HOME: {
     name: "Layers home",
     description: "A synthetic folder",
     kind: "path",
-    env: "LAYERS_HOME",
     input: "path",
   },
-  "layers-lang": {
+  LAYERS_LANG: {
     name: "Layers language",
     kind: "env-var",
-    env: "LAYERS_LANG",
     needed: "optional",
     default: "auto",
     values: ["auto", "en", "fr"],
   },
-  "layers-token": { name: "Layers token", kind: "env-var", env: "LAYERS_TOKEN", secret: true },
+  LAYERS_TOKEN: { name: "Layers token", kind: "env-var", secret: true },
   "layers-tool": { name: "Layers tool", kind: "tool", tool: { name: "layers-tool-synthetic-absent" } },
 }
 
 export interface EnvFixtureOptions {
   /** the items of `@synthetic/layers`; defaults to LAYERS_ITEMS */
   items?: Record<string, Record<string, unknown>>
+  /** the items of a second items package, `@synthetic/other`; none by default */
+  otherItems?: Record<string, Record<string, unknown>>
   /** extra `dreamteamer` keys of `@synthetic/layers`' package.json (env, vars, extension…) */
   layersPkg?: Record<string, unknown>
   /** files written beside its package.json (an extension's entry.js) */
@@ -95,16 +95,15 @@ function writePackage(root: string, name: string, dtKeys: Record<string, unknown
 /** The fixture workspace, compiled and committed; `.env` (when given) is written after, untracked. */
 export function envFixture(opts: EnvFixtureOptions = {}): EnvFixture {
   const f = workspace({ compile: false, pkg: opts.pkg ?? {}, collections: opts.collections ?? {} })
-  const items = opts.items ?? LAYERS_ITEMS
-  const itemFiles = Object.fromEntries(
-    Object.entries(items).map(([n, fields]) => [`env-setup-items/${n}.env-setup-item.yaml`, dump(fields)])
-  )
+  const itemFiles = (items: Record<string, Record<string, unknown>>) =>
+    Object.fromEntries(Object.entries(items).map(([id, fields]) => [`env-items/${id}.item.yaml`, dump(fields)]))
   writePackage(
     f.root,
     "@synthetic/layers",
     { ...(opts.layersPkg ?? {}) },
-    { ...itemFiles, ...(opts.layersFiles ?? {}) }
+    { ...itemFiles(opts.items ?? LAYERS_ITEMS), ...(opts.layersFiles ?? {}) }
   )
+  if (opts.otherItems) writePackage(f.root, "@synthetic/other", {}, itemFiles(opts.otherItems))
   if (opts.plainEnv !== null) writePackage(f.root, "@synthetic/plain", { env: opts.plainEnv ?? ["PLAIN_KEY"] })
   const home = freshHome()
   const fx = Object.assign(f, { home, userFile: userFileOf(home) })

@@ -264,11 +264,11 @@ test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no 
   fs.chmodSync(open, 0o644)
   const folder = reads({ TS1_TOKEN: dir })
   assert.deepEqual(leaks(folder), [])
-  assert.match(folder.find(([v]) => v === "dt doctor")[1], /TS1_TOKEN does not name a file/)
+  assert.match(folder.find(([v]) => v === "dt doctor")[1], /TS1_TOKEN names a folder, not a file/)
   if (process.platform !== "win32") {
     const readable = reads({ TS1_TOKEN: open })
     assert.deepEqual(leaks(readable), [])
-    assert.match(readable.find(([v]) => v === "dt doctor")[1], /the file TS1_TOKEN names is readable by other users/)
+    assert.match(readable.find(([v]) => v === "dt doctor")[1], /TS1_TOKEN names a file others can read/)
   }
 
   // the value given on the command line is refused without being echoed, and nothing is written
@@ -279,7 +279,8 @@ test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no 
     const r = run(root, args)
     assert.notEqual(r.code, 0, r.stdout + r.stderr)
     assert.ok(!(r.stdout + r.stderr).includes(SENTINEL), `${args.join(" ")} printed the value:\n${r.stdout}${r.stderr}`)
-    assert.match(r.stdout + r.stderr, /TS1_TOKEN names no file/)
+    // a secret is never given --input (cr-dt-012 line 18): refused by its key before the value is read
+    assert.match(r.stdout + r.stderr, /TS1_TOKEN is a secret — a secret is never given --input/)
   }
   assert.ok(!(readFile(root, ".env") ?? "").includes(SENTINEL))
 })
