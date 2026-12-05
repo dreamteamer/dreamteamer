@@ -16,6 +16,7 @@ import { ttyIO } from "../../src/setup/ttyIO.ts"
 import { envCommand } from "../../src/commands/envCommand.ts"
 import { EnvRefusal, setEnv } from "../../src/setup/lib/env-write.ts"
 import { openWorkspace } from "../../src/openWorkspace.ts"
+import { extensionText } from "../../src/modules/lib/extensionText.ts"
 
 const ROWS = { layersPkg: { env: [{ name: "LAYERS_ROWS", description: "synthetic rows", input: "rows" }] } }
 const dotenvOf = (fx: { root: string }): string => {
@@ -99,6 +100,24 @@ test("cr-dt-012 cr1 skill-text: no shipped skill teaches --input for a secret; t
   assert.match(setup, /dt env set <KEY>/)
   assert.match(setup, /never `--input` for a secret/i)
   assert.match(module, /never with `--input`/)
+})
+
+test("cr-dt-012 cr2 extending-md: no document in the engine repository shows a secret given with --input; EXTENDING.md names dt env set <KEY>, as the scaffold does", () => {
+  const secretInput =
+    /--input\s+[`'"]?([A-Za-z_]*(token|secret|password|passwd|api[_-]?key|credential|private[_-]?key)[A-Za-z_]*)=/i
+  for (const rel of ["EXTENDING.md", "README.md"]) {
+    const text = fs.readFileSync(path.join(ENGINE_ROOT, rel), "utf8")
+    const hit = text.match(secretInput)
+    assert.equal(hit, null, `${rel} shows a secret on a command line: ${hit?.[0]}`)
+  }
+  const guide = fs.readFileSync(path.join(ENGINE_ROOT, "EXTENDING.md"), "utf8")
+  // the unit shown is "the one the scaffold wrote": its fix line is the scaffold's
+  const scaffold = extensionText({ id: "northwind" })
+  const fix = scaffold.match(/fix: '([^']+)'/)?.[1]
+  assert.equal(fix, "dt env set NORTHWIND_TOKEN")
+  assert.ok(guide.includes(`fix: '${fix}'`), "EXTENDING.md's unit has the scaffold's fix line")
+  assert.match(guide, /Whoever installs the module runs `npx dreamteamer env set NORTHWIND_TOKEN`/)
+  assert.match(guide, /--stdin/, "a password manager pipes it")
 })
 
 test("cr-dt-012 cr1 add-workspace-path: dt env add KEY --workspace <path> exits 2 naming dt -w <path> env add, and writes nothing", () => {
