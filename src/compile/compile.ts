@@ -29,6 +29,7 @@ import type {
   Workspace,
 } from "../types.ts"
 import { KINDS } from "./consts.ts"
+import { setupItemErrors, type ItemPackage, type ItemSource } from "./lib/setupItemErrors.ts"
 import { MANIFEST_KEYS, SCRIPT_NAME } from "./consts.ts"
 import { bindingErrors } from "./lib/bindingErrors.ts"
 import { compileCollections } from "./lib/compileCollections.ts"
@@ -356,6 +357,9 @@ export function compile(ws: Workspace): 0 {
   const moduleVersions = new Map<string, string>() // module name -> its package.json version
   const moduleFloors = new Map<string, Record<string, string>>() // module name -> npm `peerDependencies` — a version floor on a sibling module
   const modulePresets = new Map<string, Record<string, string>>() // module preset name -> { member name: exact version } (CR-dt-008)
+  const items: ItemSource[] = [] // every package's setup items, as authored
+  const itemPackages: ItemPackage[] = [] // every package's name, short id, version and manifest keys
+  const optionalKeys = new Set<string>() // keys an optional item declares: never "missing from .env"
   const moduleLocalAssets = [] // {rel, owner, base} — validated with the workspace's own, below
   // the package.json `dreamteamer` block is a closed set of snake_case keys, the workspace's and
   // every module's alike — a key outside it is a typo or a spelling this engine does not read
@@ -530,6 +534,34 @@ export function compile(ws: Workspace): 0 {
           })
       }
     }
+    // setup items (cr-dt-011), read here so an env-var or path item's key joins the declared env — or,
+    // with `reference: true`, the requested vars — before .env is read; their rules are checked below
+    const keysOf = (k: string): string[] =>
+      (mpkg.dreamteamer?.[k] ?? []).map((e: string | { name?: string }) => (typeof e === "string" ? e : e?.name))
+    itemPackages.push({
+      name: source.name,
+      id: moduleId(source.name),
+      version: mpkg.version,
+      env: keysOf("env"),
+      vars: keysOf("vars"),
+    })
+    const itemDir = kindDir(source.root, "env-setup-items")
+    for (const name of fs.existsSync(itemDir) ? fs.readdirSync(itemDir).sort() : []) {
+      if (name.startsWith(".")) continue
+      const fields = loadSource(fs.readFileSync(path.join(itemDir, name), "utf8"), rel(path.join(itemDir, name))) ?? {}
+      items.push({
+        id: `${moduleId(source.name)}/${name.replace(/\.env-setup-item\.yaml$/, "")}`,
+        module: source.name,
+        fields,
+      })
+      const k = fields.env
+      if (typeof k !== "string" || (fields.kind !== "env-var" && fields.kind !== "path")) continue
+      const sink = fields.reference && source.root !== root ? requestedVars : declaredEnv
+      if (!sink.has(k)) sink.set(k, [])
+      sink.get(k).push(source.name)
+      if (fields.needed === "optional") optionalKeys.add(k)
+      if (fields.description && !envMeta.has(k)) envMeta.set(k, { description: String(fields.description) })
+    }
     // Gathered here because mpkg is already parsed; refused below, next to the workspace's own
     // declaration. The classic layout pushes the ROOT itself as an inline source, whose
     // package.json IS `config` — reading it here too would report every workspace-level
@@ -538,6 +570,12 @@ export function compile(ws: Workspace): 0 {
       for (const rel of mpkg.dreamteamer?.local_assets ?? [])
         moduleLocalAssets.push({ rel, owner: source.name, base: source.root })
     }
+  }
+  {
+    const units = extensions.flatMap(e => (e.setup ?? []).map(u => ({ id: u.id, module: e.name, inputs: u.inputs })))
+    const { errors, warnings } = setupItemErrors(items, units, itemPackages)
+    for (const w of warnings) console.warn(`⚠ ${w}`)
+    if (errors.length) fail(errors.join("\n"))
   }
   // `dreamteamer.vars` is the WORKSPACE's own declaration (root package.json, not a module's): the
   // keys a `${env:NAME}` template is allowed to name. Same missing-key question as
@@ -586,7 +624,7 @@ export function compile(ws: Workspace): 0 {
       // missing entirely would, or compile says nothing and resolve fails on the same line.
       const present = new Set([...parsedEnv].filter(([, v]) => v.trim() !== "").map(([k]) => k))
       for (const [k, mods] of declaredEnv) {
-        if (present.has(k)) continue
+        if (present.has(k) || optionalKeys.has(k)) continue
         const about = envMeta.get(k)?.description ? ` (${envMeta.get(k).description})` : ""
         for (const mod of mods)
           console.warn(`⚠ module ${mod} declares env key ${k}${about} — missing from .env (see .env.example)`)
