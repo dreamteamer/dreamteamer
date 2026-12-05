@@ -121,6 +121,65 @@ const setupRun = (root: string, id: string, env: Record<string, string> = {}) =>
 
 const EVIDENCE = '{ at: "2026-01-01T00:00:00.000Z" }'
 
+test("cr-dt-011 ts1 hang: a unit whose inspect hangs costs each read one bounded wait; its item reads no evidence, never ready from the late answer", () => {
+  const root = tmpWorkspace()
+  // ts1-hangs blocks for 20 s, then answers ready; each inspect start is logged to TS1_INSPECT_LOG
+  const pkg = install(
+    root,
+    "@synthetic/ts1-slow",
+    `import fs from "node:fs"
+export const apiVersion = 1
+const started = id => { if (process.env.TS1_INSPECT_LOG) fs.appendFileSync(process.env.TS1_INSPECT_LOG, id + "\\n") }
+const hangs = () => { started("ts1-hangs"); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000)
+  return { checks: [{ id: "ts1-hangs.x", status: "ready", title: "hangs", detail: "late", evidence: ${EVIDENCE} }] } }
+const ok = () => ({ checks: [{ id: "ts1-ok.x", status: "ready", title: "ok", detail: "fine", evidence: ${EVIDENCE} }] })
+const unit = (id, inspect) => ({ id, version: 1, inputs: [], inspect, plan: () => ({}) })
+export default () => ({ setup: [unit("ts1-hangs", hangs), unit("ts1-ok", ok)] })
+`
+  )
+  writeItem(pkg, "hangs-item", { name: "Hangs item", kind: "cache", check: "ts1-hangs.x", unit: "ts1-hangs" })
+  writeItem(pkg, "ok-item", { name: "Ok item", kind: "cache", check: "ts1-ok.x", unit: "ts1-ok" })
+  compiled(root)
+  const BOUND = 12_000 // well under the 20 s hang: the read never waits for the late answer
+  const log = (verb: string) => path.join(scratch, `${path.basename(root)}-${verb}.log`)
+  const startsIn = (verb: string) =>
+    (readFile(path.dirname(log(verb)), path.basename(log(verb))) ?? "").split("\n").filter(l => l === "ts1-hangs")
+      .length
+
+  const l = listed(root, { TS1_INSPECT_LOG: log("list") })
+  assert.ok(l.ms < BOUND, `dt list took ${l.ms} ms`)
+  assert.equal(l.by["hangs-item"].state, "no-evidence", JSON.stringify(l.by["hangs-item"]))
+  assert.match(l.by["hangs-item"].detail, /unit ts1-hangs did not answer within \d+ s/)
+  assert.equal(l.by["ok-item"].state, "ready", "a hung unit degrades only its own items")
+  assert.equal(startsIn("list"), 1, "one inspect of the hung unit per read")
+
+  const s = setupStatusOf(root, { TS1_INSPECT_LOG: log("setupStatus") })
+  assert.ok(s.ms < BOUND, `setupStatus took ${s.ms} ms`)
+  assert.equal(startsIn("setupStatus"), 1, "setupStatus waits on the hung unit once, not once per reader")
+  const item = s.out.items.find(i => i.id.endsWith("/hangs-item"))
+  assert.equal(item.state, "no-evidence", JSON.stringify(item))
+  assert.match(item.detail, /unit ts1-hangs did not answer/)
+  assert.notEqual(s.out.lines.find(x => x.unit === "ts1-hangs").state, "ready")
+  assert.equal(s.out.items.find(i => i.id.endsWith("/ok-item")).state, "ready")
+
+  const st = run(root, ["status"], { TS1_INSPECT_LOG: log("status") })
+  assert.ok(st.ms < BOUND, `dt status took ${st.ms} ms`)
+  assert.match(setupLine(st.stdout, "ts1-hangs"), /blocked\s+inspect — did not answer within \d+ s/, st.stdout)
+  assert.match(setupLine(st.stdout, "ts1-ok"), /ready/)
+
+  const d = run(root, ["doctor"], { TS1_INSPECT_LOG: log("doctor") })
+  assert.ok(d.ms < BOUND, `dt doctor took ${d.ms} ms`)
+  assert.match(block(d.stdout, "ts1-hangs"), /^ts1-hangs — UNAVAILABLE/, d.stdout)
+  assert.match(block(d.stdout, "ts1-hangs"), /⚠ Hangs item {2}no evidence — unit ts1-hangs did not answer/)
+  assert.doesNotMatch(d.stdout, /late/, "the late answer is never read")
+  assert.match(block(d.stdout, "ts1-ok"), /^ts1-ok — READY/)
+
+  const n = setupRun(root, "ts1-slow/hangs-item", { TS1_INSPECT_LOG: log("next") })
+  assert.ok(n.ms < BOUND, `dt next took ${n.ms} ms`)
+  assert.deepEqual(n.cmd.done, [], "/setup:run is not done on an item whose unit did not answer")
+  for (const verb of ["status", "doctor", "next"]) assert.equal(startsIn(verb), 1, `${verb}: one inspect`)
+})
+
 test("cr-dt-011 ts1 dup: an inspect that reports one check id twice, ready then blocked, reads blocked in every verb", () => {
   const root = tmpWorkspace()
   const pkg = install(

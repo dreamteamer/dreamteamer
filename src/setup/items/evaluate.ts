@@ -1,5 +1,5 @@
 import type { SetupCheck } from "../../types.ts"
-import { CHECK_STATUSES } from "../consts.ts"
+import { CHECK_STATUSES, DID_NOT_ANSWER } from "../consts.ts"
 import type { Evaluation, Item, Platform } from "./types.ts"
 
 const excludes = (list: string[] | undefined, here: string): boolean => Array.isArray(list) && !list.includes(here)
@@ -7,8 +7,8 @@ const excludes = (list: string[] | undefined, here: string): boolean => Array.is
 /**
  * An item's computed fields on this machine (ESI D3, D5, D8): an `os` or `arch` that excludes it reads
  * not needed here; a named unit check gives its status, detail and evidence, and one the unit does not
- * report reads no evidence; a probe's row gives its own; with neither it reads declared. Only evidence
- * ever reads ready.
+ * report reads no evidence (naming a unit that did not answer); a probe's row gives its own; with
+ * neither it reads declared. Only evidence ever reads ready.
  */
 export function evaluate(
   item: Item,
@@ -29,7 +29,10 @@ export function evaluate(
     ? f.check !== undefined
       ? {
           state: "no-evidence",
-          detail: `unit ${item.unit} reports no check ${f.check}`,
+          // a unit that did not answer within the bound is said so: its late answer is never read
+          detail: unitChecks.some(x => x.id === `${item.unit}.inspect` && x.detail === DID_NOT_ANSWER)
+            ? `unit ${item.unit} ${DID_NOT_ANSWER}`
+            : `unit ${item.unit} reports no check ${f.check}`,
           verified: null,
           next: "dt doctor",
         }
