@@ -12,6 +12,7 @@ import { ttyIO } from "../setup/ttyIO.ts"
 import { EXIT } from "../lib/consts.ts"
 import { openWorkspace } from "../openWorkspace.ts"
 import { envStatus, WORKSPACE_BLOCK } from "../setup/items/envStatus.ts"
+import { USAGE } from "../usage.ts"
 import type { EnvRow, EnvStatus } from "../setup/items/envStatus.ts"
 
 /** `~` for the home folder: the user file's place, the engine's constant, never a key's value. */
@@ -55,6 +56,8 @@ export function renderEnv(st: EnvStatus, modulesOf: (item: string) => string[] =
       )
   }
   lines.push(missing.length ? `${missing.length} missing · next: dt env set ${missing[0]}` : "nothing missing")
+  // the verb and the collection share a word (ENV D28): each names the other
+  lines.push("requirements: dt list env")
   return lines
 }
 
@@ -274,6 +277,14 @@ async function writeVerb(verb: string, args: string[], io: Term | null, stdinIsT
  * Never a value. With `set`, `add`, `unset` or `move`, the one writer (`writeVerb`). Exit 0; 2 usage.
  */
 export async function envCommand(args: string[], { io = null }: { io?: Term | null } = {}): Promise<number> {
+  if (args.includes("--help") || args.includes("-h")) {
+    // dt help's own block for the verb, which names the requirements' collection (ENV D28)
+    const lines = USAGE.split("\n")
+    const at = lines.findIndex(l => l.startsWith("  env "))
+    const end = lines.findIndex((l, i) => i > at && /^ {2}\S/.test(l))
+    console.log(lines.slice(at, end === -1 ? undefined : end).join("\n"))
+    return EXIT.done
+  }
   const json = args.includes("--json")
   const positional = args.filter(a => !a.startsWith("--"))
   const verb = positional[0] && VERBS.has(positional[0]) ? positional[0] : ""

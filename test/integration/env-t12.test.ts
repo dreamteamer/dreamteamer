@@ -91,3 +91,24 @@ test("cr-dt-012 t12 scope-field: scope is a field of the collection env, user or
   assert.deepEqual(schema.fields.scope?.enum, ["user", "workspace"])
   assert.equal(schema.fields.scope?.default, "user")
 })
+
+test("cr-dt-012 p-dt-env-names-the-collection: dt env's footer and dt env --help name the requirements, dt list env; a --json row's item is env/<id>", () => {
+  const fx = envFixture({ dotenv: "LAYERS_KEY=named-synthetic\n" })
+  const text = run(fx, ["env"])
+  assert.equal(text.code, 0, text.out)
+  assert.match(text.stdout.trimEnd().split("\n").at(-1) ?? "", /^requirements: dt list env$/, "the footer")
+  for (const args of [
+    ["env", "--help"],
+    ["env", "-h"],
+  ]) {
+    const help = run(fx, args)
+    assert.equal(help.code, 0, `dt ${args.join(" ")}: ${help.out}`)
+    assert.match(help.stdout, /^ {2}env {9}\[<module>\]/m, "dt env's block of dt help")
+    assert.match(help.stdout, /requirements: dt list env/)
+    assert.doesNotMatch(help.out, /named-synthetic/)
+  }
+  assert.match(run(fx, ["help"]).stdout, /requirements: dt list env/, "dt help says the same")
+  const rows = (JSON.parse(run(fx, ["env", "--json"]).stdout) as { rows: Row[] }).rows
+  for (const key of ["LAYERS_KEY", "LAYERS_HOME", "LAYERS_LANG", "LAYERS_TOKEN"])
+    assert.equal(rows.find(r => r.key === key)?.item, `env/${key}`, key)
+})

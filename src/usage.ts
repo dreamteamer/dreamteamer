@@ -257,7 +257,8 @@ workspace verbs:
               set KEY[=VALUE] · add KEY [ROW] (a rows key) · unset KEY · move KEY… --to user|workspace:
               the one writer. The file: [--user] or [--workspace], else scope: workspace, else the file
               holding the key, else the user file. A secret is never on the command line: typed at a
-              hidden prompt in a terminal, or piped with [--stdin].
+              hidden prompt in a terminal, or piped with [--stdin]. [--help] this block.
+              The values only — requirements: dt list env (what each module needs, one record per key).
               Exit 0 · 1 refused by a rule · 2 usage · 3 a person must type it
   status      workspace status: compiled runtime freshness, per-module channel/ref, staleness
   run         <module> [<script> [<arg>…]]   run a script a module declares (dreamteamer.scripts) by
