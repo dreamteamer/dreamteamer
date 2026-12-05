@@ -157,7 +157,10 @@ describe("an env action, performed by the engine", () => {
     const ws = probed()
     const r = run(ws.root, ["setup", "probe", "--input", "label=demo"], { PROBE_TOUCH_ENV: "1" })
     assert.equal(r.code, 1, r.stderr + r.stdout)
-    assert.match(r.stdout, /✖ make-home — \.env changed after the preview — nothing was written; plan again/)
+    assert.match(
+      r.stdout,
+      /✖ make-home — this workspace's \.env changed after it was read — nothing was written; run it again/
+    )
     assert.doesNotMatch(readFile(ws.root, ".env"), /PROBE_LABEL/)
   })
 

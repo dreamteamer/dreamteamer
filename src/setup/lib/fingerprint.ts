@@ -2,9 +2,14 @@ import fs from "node:fs"
 import path from "node:path"
 import { createHash } from "node:crypto"
 import { EnvRefusal } from "./env-write.ts"
+import type { EnvTarget } from "./envTarget.ts"
 
-/** `sha256:<hex>` of a regular file, `absent` when there is none; a symlink or a non-file is refused. */
-export function fingerprint(file: string): string {
+/**
+ * `sha256:<hex>` of a regular file, `absent` when there is none; a symlink or a non-file is refused. Given
+ * a target, its real path — a worktree's link already resolved by `envTarget`, the one resolver.
+ */
+export function fingerprint(target: string | EnvTarget): string {
+  const file = typeof target === "string" ? target : target.real
   let st
   try {
     st = fs.lstatSync(file)

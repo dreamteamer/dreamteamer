@@ -9,9 +9,9 @@ export const probed = ({ fields: f }: Item): boolean =>
   f.check === undefined && (f.kind === "tool" ? typeof f.tool?.name === "string" : typeof f.env === "string")
 
 /** Folders a cloud client syncs, under the home folder: a `local: true` path lies in none of them. */
-const SYNCED = ["Library/CloudStorage", "Library/Mobile Documents", "Dropbox", "OneDrive", "Google Drive"]
+export const SYNCED = ["Library/CloudStorage", "Library/Mobile Documents", "Dropbox", "OneDrive", "Google Drive"]
 
-const inside = (p: string, dir: string): boolean => p === dir || p.startsWith(dir + path.sep)
+export const inside = (p: string, dir: string): boolean => p === dir || p.startsWith(dir + path.sep)
 
 /**
  * The closed, engine-owned probes (ESI D5): local, synchronous, no network, nothing written. An env-var

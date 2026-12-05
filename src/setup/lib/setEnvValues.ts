@@ -53,3 +53,22 @@ export function setEnvValues(text: string, values: Record<string, unknown>): { t
   }
   return { text: out, changed }
 }
+
+/**
+ * `.env` text with every assignment of `key` removed, line and all, every other byte kept (a leading
+ * byte-order mark included). `rows` is how many lines the removed value held — a rows key's row count.
+ */
+export function unsetEnvValue(text: string, key: string): { text: string; removed: boolean; rows: number } {
+  let out = String(text)
+  const floor = out.startsWith("\uFEFF") ? 1 : 0
+  const found = envSpans(out).filter(s => s.key === key)
+  let rows = 0
+  for (const s of [...found].reverse()) {
+    const start = Math.max(floor, out.lastIndexOf("\n", s.start - 1) + 1)
+    const nl = out.indexOf("\n", s.end)
+    const end = nl === -1 ? out.length : nl + 1
+    rows += s.value.split("\n").filter(r => r.trim() !== "").length
+    out = out.slice(0, start) + out.slice(end)
+  }
+  return { text: out, removed: found.length > 0, rows }
+}

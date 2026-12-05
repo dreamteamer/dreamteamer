@@ -26,7 +26,6 @@ const NOT_VALUE_READS: Record<string, string> = {
   "install/applyInstall.ts": "the worktree link: placeLink to the primary's .env",
   "init/initCommand.ts": "the symlink filter: .env is exempt",
   "compile/compile.ts": "ENGINE_OWNED: a local asset may not be .env",
-  "setup/runUnit.ts": "allowed until Task 5 moves its env action onto envTarget",
 }
 
 /** The code with its comments removed: prose naming `.env` reads nothing. */

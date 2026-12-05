@@ -15,6 +15,9 @@ import { leftoverTemps } from "../../src/setup/lib/leftoverTemps.ts"
 import { gitExposure } from "../../src/setup/lib/gitExposure.ts"
 import { writeEnvAtomic } from "../../src/setup/lib/writeEnvAtomic.ts"
 import { EnvRefusal } from "../../src/setup/lib/env-write.ts"
+import { envTarget } from "../../src/setup/lib/envTarget.ts"
+
+const at = (root: string) => envTarget({ root }, "workspace")
 
 const tmp = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "dt-env-write-")))
 
@@ -202,13 +205,13 @@ describe("writeEnvAtomic — confined, fingerprint-checked, atomic", () => {
     const d = tmp()
     fs.writeFileSync(path.join(d, ".env"), "A=1\n")
     const expect = fingerprint(path.join(d, ".env"))
-    writeEnvAtomic(d, "A=1\nK=2\n", expect)
+    writeEnvAtomic(at(d), "A=1\nK=2\n", expect)
     assert.equal(fs.readFileSync(path.join(d, ".env"), "utf8"), "A=1\nK=2\n")
     assert.deepEqual(leftoverTemps(path.join(d, ".env")), [])
   })
   test("creates the file when expect is absent", () => {
     const d = tmp()
-    writeEnvAtomic(d, "K=2\n", "absent")
+    writeEnvAtomic(at(d), "K=2\n", "absent")
     assert.equal(fs.readFileSync(path.join(d, ".env"), "utf8"), "K=2\n")
   })
   test("refuses when the file changed since the plan, and writes nothing", () => {
@@ -217,11 +220,11 @@ describe("writeEnvAtomic — confined, fingerprint-checked, atomic", () => {
     const expect = fingerprint(path.join(d, ".env"))
     fs.writeFileSync(path.join(d, ".env"), "A=2\n")
     assert.throws(
-      () => writeEnvAtomic(d, "A=1\nK=2\n", expect),
+      () => writeEnvAtomic(at(d), "A=1\nK=2\n", expect),
       e =>
         e instanceof EnvRefusal &&
         e.code === "changed" &&
-        /\.env changed after the preview — nothing was written; plan again/.test(e.message)
+        /this workspace's \.env changed after it was read — nothing was written; run it again/.test(e.message)
     )
     assert.equal(fs.readFileSync(path.join(d, ".env"), "utf8"), "A=2\n")
   })
@@ -230,7 +233,7 @@ describe("writeEnvAtomic — confined, fingerprint-checked, atomic", () => {
     fs.writeFileSync(path.join(d, "real"), "A=1\n")
     fs.symlinkSync(path.join(d, "real"), path.join(d, ".env"))
     assert.throws(
-      () => writeEnvAtomic(d, "A=2\n", "absent"),
+      () => writeEnvAtomic(at(d), "A=2\n", "absent"),
       e => e instanceof EnvRefusal && e.code === "symlink"
     )
     assert.equal(fs.readFileSync(path.join(d, "real"), "utf8"), "A=1\n")

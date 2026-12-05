@@ -5,7 +5,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { workspace, git, ENGINE_ROOT } from "../helpers/ws.ts"
+import { workspace, git, ENGINE_ROOT, withProbeSetup } from "../helpers/ws.ts"
 import type { Fixture } from "../helpers/ws.ts"
 import { dump } from "../../src/lib/yaml.ts"
 
@@ -146,4 +146,62 @@ export function run(fx: { root: string; home: string }, args: string[], o: RunOp
     },
   })
   return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", out: (r.stdout ?? "") + (r.stderr ?? "") }
+}
+
+/** The synthetic setup provider (`@probe/setup`, unit `probe`, keys PROBE_HOME, PROBE_LABEL, PROBE_TOKEN_PATH), compiled. */
+export function probeFixture(): EnvFixture {
+  const f = workspace({ compile: false })
+  withProbeSetup(f.root)
+  const home = freshHome()
+  const fx = Object.assign(f, { home, userFile: userFileOf(home) })
+  const c = run(fx, ["compile"])
+  if (c.code !== 0) throw new Error(`fixture compile failed:\n${c.stdout}\n${c.stderr}`)
+  git(f.root, ["add", "-A"])
+  git(f.root, ["commit", "-qm", "fixture: probe"])
+  return fx
+}
+
+/** A compiled fixture whose engine is a file: dependency, so `dt install … --from` resolves from disk. */
+export function offlineFixture(): EnvFixture {
+  const f = workspace()
+  const pkgFile = path.join(f.root, "package.json")
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
+  pkg.dependencies = { ...pkg.dependencies, dreamteamer: `file:${ENGINE_ROOT}` }
+  fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, "\t") + "\n")
+  git(f.root, ["add", "-A"])
+  if (git(f.root, ["status", "--porcelain"])) git(f.root, ["commit", "-qm", "fixture: offline engine"])
+  const home = freshHome()
+  return Object.assign(f, { home, userFile: userFileOf(home) })
+}
+
+/**
+ * A linked worktree of `fx` whose `.env` is the link `dt install` makes to the primary's (absolute), its
+ * node_modules a link to the primary's, compiled. `link` overrides where `.env` points.
+ */
+export function linkedWorktree(fx: EnvFixture, link: string = path.join(fx.root, ".env")): EnvFixture {
+  const dir = path.join(fs.mkdtempSync(path.join(process.env.DT_TEST_HOME as string, "wt-")), "wt")
+  git(fx.root, ["worktree", "add", "-q", dir, "-b", `wt-${path.basename(path.dirname(dir))}`])
+  fs.symlinkSync(path.join(fx.root, "node_modules"), path.join(dir, "node_modules"), "dir")
+  fs.symlinkSync(link, path.join(dir, ".env"))
+  const wt = {
+    ...fx,
+    root: dir,
+    ws: { root: dir, pkg: JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) },
+  }
+  const c = run(wt, ["compile"])
+  if (c.code !== 0) throw new Error(`worktree compile failed:\n${c.stdout}\n${c.stderr}`)
+  return wt as EnvFixture
+}
+
+/** Run `fn` with this process's HOME (and so `userEnvPath()`) set to `home`. */
+export function withHome<T>(home: string, fn: () => T): T {
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+  process.env.HOME = home
+  process.env.USERPROFILE = home
+  try {
+    return fn()
+  } finally {
+    process.env.HOME = before.HOME
+    process.env.USERPROFILE = before.USERPROFILE
+  }
 }

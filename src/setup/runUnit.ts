@@ -4,7 +4,6 @@ import type { SetupAction, SetupContext, SetupInputs, SetupPlan, Workspace } fro
 import { consent } from "./lib/consent.ts"
 import { EnvRefusal } from "./lib/env-write.ts"
 import { fingerprint } from "./lib/fingerprint.ts"
-import { gitExposure } from "./lib/gitExposure.ts"
 import { judgeEnvAction } from "./lib/judgeEnvAction.ts"
 import { leftoverTemps } from "./lib/leftoverTemps.ts"
 import { redact } from "./lib/redact.ts"
@@ -14,6 +13,7 @@ import { isEnvAction } from "./lib/setup-contract.ts"
 import { receiptDir, unitEnv } from "./setup.ts"
 import type { DrivenUnit, PendingAction, SetupIO, UnitRun } from "./types.ts"
 import { writeEnvAtomic } from "./lib/writeEnvAtomic.ts"
+import { envTarget } from "./lib/envTarget.ts"
 
 /**
  * Run one unit: inspect → plan(inputs) → apply what is consented → inspect. Never throws for a
@@ -69,18 +69,20 @@ export async function runUnit(
     refused = new Set<string>()
   // an env action is the engine's to perform (D61): judged when the plan is read against the file as
   // it was when the plan ran (the fingerprint taken before `plan`, so a plan that touches .env itself
-  // makes the write refuse), then written by rename instead of handed to apply
-  const envFile = path.join(ws.root, ".env")
+  // makes the write refuse), then written by rename instead of handed to apply. The file is always the
+  // workspace .env (ENV Q1), resolved by the one resolver — through a linked worktree's link to the
+  // primary's — for the text, the fingerprint, the temp sweep, the exposure check and the write alike
+  const target = () => envTarget(ws, "workspace")
   const envText = () => {
     try {
-      return fs.readFileSync(envFile, "utf8")
+      return fs.readFileSync(target().real, "utf8")
     } catch {
       return ""
     }
   }
   const snapshot = (): string | Error => {
     try {
-      return fingerprint(envFile)
+      return fingerprint(target())
     } catch (e) {
       return e
     }
@@ -93,24 +95,29 @@ export async function runUnit(
           { ...a, state: "blocked", reason: expect.message },
           { declared: unit.declared ?? new Set(), text: "", expect: null }
         )
+      const t = target()
       return judgeEnvAction(a, {
         declared: unit.declared ?? new Set(),
         text: envText(),
-        temps: leftoverTemps(envFile),
-        exposure: gitExposure(ws.root, ".env"),
+        temps: leftoverTemps(t),
+        exposure: t.exposure(),
         expect,
         written,
         unit: unit.id,
       })
     })
   // what is listed as pending is printed (and under --json, whole): an env action is listed by the KEYS it
-  // would write, never its values; a reason is failure text, redacted (D67)
-  const withReason = (a: SetupAction, extra: { why: string }): PendingAction => ({
-    ...a,
-    ...extra,
-    ...(isEnvAction(a) ? { env: Object.keys(a.env ?? {}) } : {}),
-    ...(a.reason !== undefined ? { reason: redact(a.reason) } : {}),
-  })
+  // would write, never its values, and never its plan-time fingerprint (`expect`: a later apply plans
+  // again); a reason is failure text, redacted (D67)
+  const withReason = (a: SetupAction, extra: { why: string }): PendingAction => {
+    const { expect: _fingerprint, ...rest } = a as SetupAction & { expect?: string }
+    return {
+      ...rest,
+      ...extra,
+      ...(isEnvAction(a) ? { env: Object.keys(a.env ?? {}) } : {}),
+      ...(a.reason !== undefined ? { reason: redact(a.reason) } : {}),
+    }
+  }
   // the plan is asked again after every applied action: an action's preconditions are often what the
   // previous one made (a venv before the download, a key in .env before the check that reads it), so
   // one pass would leave them pending for a second call that a person should not have to make
@@ -177,14 +184,16 @@ export async function runUnit(
     if (isEnvAction(next)) {
       // the engine's own write: refused only when the file moved since the plan (or cannot be written)
       try {
+        const t = target()
         const { text, changed } = setEnvValues(envText(), next.env)
-        writeEnvAtomic(ws.root, text, next.expect)
+        writeEnvAtomic(t, text, next.expect)
         for (const k of changed) written.set(k, { unit: unit.id, value: next.env[k] })
         // a ready env action's reason is the unit's note on what it wrote or left out (a malformed row it
         // skipped); printed after the write, redacted like every reason (D67)
         applied.push({
           id: next.id,
-          changed: [".env"],
+          // the workspace-relative name a commit would stage: the target's file (from a worktree, its link)
+          changed: [path.basename(t.real)],
           message: `wrote .env (${changed.join(", ")})${next.reason ? ` — ${redact(next.reason)}` : ""}`,
         })
         ctx.env = envFor()
