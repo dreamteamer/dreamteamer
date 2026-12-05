@@ -8,6 +8,7 @@ import { ensureEnvExample } from "./lib/ensureEnvExample.ts"
 import { namespaceProblems } from "./lib/namespaceProblems.ts"
 import { normalizeNamespaces } from "../record/normalizeNamespaces.ts"
 import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
+import { manifestKeys, manifestNames } from "../setup/lib/manifestKeys.ts"
 import { placedRecords } from "../record/placedRecords.ts"
 import { storageOf } from "../record/storageOf.ts"
 import { slug } from "../record/template.ts"
@@ -362,6 +363,14 @@ export function compile(ws: Workspace): 0 {
   const itemPackages: ItemPackage[] = [] // every package's name, short id, version and manifest keys
   // per key: true while every item declaring it is optional with a default — only then never "missing from .env"
   const quietKeys = new Map<string, boolean>()
+  // every declaration of a key that states its scope or secret (cr-dt-012): an item, a module's or the
+  // workspace's object entry — two that disagree are refused below, naming both
+  const envDecls = new Map<string, { from: string; scope?: unknown; secret?: unknown }[]>()
+  const declareOnce = (k: string, from: string, d: { scope?: unknown; secret?: unknown }): void => {
+    if (d.scope === undefined && d.secret === undefined) return
+    if (!envDecls.has(k)) envDecls.set(k, [])
+    envDecls.get(k).push({ from, scope: d.scope, secret: d.secret })
+  }
   const moduleLocalAssets = [] // {rel, owner, base} — validated with the workspace's own, below
   // the package.json `dreamteamer` block is a closed set of snake_case keys, the workspace's and
   // every module's alike — a key outside it is a typo or a spelling this engine does not read
@@ -529,6 +538,7 @@ export function compile(ws: Workspace): 0 {
           )
         if (!sink.has(k)) sink.set(k, [])
         sink.get(k).push(source.name)
+        if (typeof entry === "object") declareOnce(k, `${source.name}'s dreamteamer.${key}`, entry)
         if (typeof entry === "object" && !envMeta.has(k))
           envMeta.set(k, {
             description: entry.description ? String(entry.description) : undefined,
@@ -538,8 +548,7 @@ export function compile(ws: Workspace): 0 {
     }
     // setup items (cr-dt-011), read here so an env-var or path item's key joins the declared env — or,
     // with `reference: true`, the requested vars — before .env is read; their rules are checked below
-    const keysOf = (k: string): string[] =>
-      (mpkg.dreamteamer?.[k] ?? []).map((e: string | { name?: string }) => (typeof e === "string" ? e : e?.name))
+    const keysOf = (k: string): string[] => manifestNames(mpkg.dreamteamer?.[k])
     itemPackages.push({
       name: source.name,
       id: moduleId(source.name),
@@ -584,6 +593,7 @@ export function compile(ws: Workspace): 0 {
       const k = r.env as string | undefined
       if (!k) continue
       const mods = r.modules as string[]
+      declareOnce(k, `env/${id}`, r as { scope?: unknown; secret?: unknown })
       const sink = r.reference && !mods.includes(rootName) ? requestedVars : declaredEnv
       sink.set(k, [...(sink.get(k) ?? []), ...mods])
       quietKeys.set(k, r.needed === "optional" && r.default !== undefined)
@@ -594,10 +604,38 @@ export function compile(ws: Workspace): 0 {
   // keys a `${env:NAME}` template is allowed to name. Same missing-key question as
   // `dreamteamer.env`, one .env parse, two warnings — a module needs its key to RUN, a var is
   // needed the moment someone calls `dt resolve`, and only the workspace can declare one.
-  if (config.vars !== undefined && (!Array.isArray(config.vars) || config.vars.some(v => typeof v !== "string"))) {
-    fail(`dreamteamer.vars must be a list of env key names (got ${JSON.stringify(config.vars)})`)
+  // each entry a bare name or `{ name, description, example, scope, secret, input }`, read through the one
+  // normaliser (cr-dt-012, ENV D24) — an object entry used to be refused here
+  if (
+    config.vars !== undefined &&
+    (!Array.isArray(config.vars) || manifestKeys(config.vars).length !== config.vars.length)
+  )
+    fail(
+      `dreamteamer.vars must be a list of env key names or { name, description, example } objects (got ${JSON.stringify(config.vars)})`
+    )
+  for (const k of ["env", "vars"] as const)
+    for (const e of config[k] ?? [])
+      if (typeof e === "object") declareOnce(e.name, `the workspace's dreamteamer.${k}`, e)
+  for (const e of manifestKeys(config.vars))
+    if (!envMeta.has(e.name) && (e.description || e.example))
+      envMeta.set(e.name, { description: e.description, example: e.example })
+  const declaredVars = manifestNames(config.vars)
+  // two declarations of one key that disagree on where it is written or whether it is a secret: refused,
+  // naming both, like the other shared-key disagreements (cr-dt-012, ENV D6). Only what a declaration
+  // states is compared — a bare name states neither.
+  {
+    const clashes: string[] = []
+    for (const [k, decls] of envDecls)
+      for (const field of ["scope", "secret"] as const) {
+        const stated = decls.filter(d => d[field] !== undefined)
+        const other = stated.find(d => d[field] !== stated[0][field])
+        if (other)
+          clashes.push(
+            `${k} is declared by ${stated[0].from} and by ${other.from} with another ${field} — they must agree`
+          )
+      }
+    if (clashes.length) fail(clashes.join("\n"))
   }
-  const declaredVars = config.vars ?? []
   for (const [k, mods] of requestedVars) {
     if (!declaredVars.includes(k))
       for (const mod of mods)
@@ -652,17 +690,7 @@ export function compile(ws: Workspace): 0 {
     }
     // the workspace's own declarations are never dropped; and a declared module not on disk yet (a git
     // module before `dt install`, a dependency before `npm install`) would drop keys it still declares
-    const ownEnv: unknown[] = config.env ?? []
-    const keep = [
-      ...declaredVars,
-      ...ownEnv.flatMap(e =>
-        typeof e === "string"
-          ? [e]
-          : e && typeof e === "object" && "name" in e && typeof e.name === "string"
-            ? [e.name]
-            : []
-      ),
-    ]
+    const keep = [...declaredVars, ...manifestNames(config.env)]
     const complete = !Object.keys(pkg.dependencies ?? {}).some(
       n => !fs.existsSync(path.join(root, "node_modules", n, "package.json"))
     )

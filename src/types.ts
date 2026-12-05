@@ -334,6 +334,18 @@ export interface DistinctValues {
   skipped?: "body" | "object"
 }
 
+/** An object entry of `dreamteamer.env` / `dreamteamer.vars` (cr-dt-012): a key with what a person and the writer need to know. */
+export interface EnvEntry {
+  name: string
+  description?: string
+  example?: string
+  /** where `dt env set` writes it with no flag: the user file (default) or this workspace's `.env` */
+  scope?: "user" | "workspace"
+  /** its value is never printed, never on a command line */
+  secret?: boolean
+  input?: "string" | "path" | "rows" | "secret-path"
+}
+
 /** The `dreamteamer` block of a workspace's or a module's package.json — the keys the engine reads (MANIFEST_KEYS) */
 export interface DreamteamerBlock {
   title?: string
@@ -341,8 +353,8 @@ export interface DreamteamerBlock {
   workspace_module?: string
   data_path?: string
   namespaces?: string[]
-  vars?: string[]
-  env?: string[]
+  vars?: (string | EnvEntry)[]
+  env?: (string | EnvEntry)[]
   auto_commit?: boolean
   harnesses?: string[]
   disable?: string[]

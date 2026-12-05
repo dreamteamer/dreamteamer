@@ -26,6 +26,7 @@ export interface ItemFields {
   values?: string[]
   default?: string
   secret?: boolean
+  scope?: "user" | "workspace"
   outside_workspace?: boolean
   owner_only?: boolean
   local?: boolean

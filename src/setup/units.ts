@@ -1,6 +1,7 @@
 import type { Workspace } from "../types.ts"
 import { assemble } from "./items/assemble.ts"
 import type { DrivenUnit } from "./types.ts"
+import { manifestNames } from "./lib/manifestKeys.ts"
 
 /** Every setup unit the loaded extensions contribute, with its package — and the setup items merged in. */
 export const units = (ws: Workspace): DrivenUnit[] =>
@@ -11,7 +12,7 @@ export const units = (ws: Workspace): DrivenUnit[] =>
         ...u,
         module: e.name,
         dir: e.dir,
-        declared: new Set([...(e.env ?? []), ...(e.vars ?? [])]),
+        declared: new Set([...manifestNames(e.env), ...manifestNames(e.vars)]),
       }))
     )
   )

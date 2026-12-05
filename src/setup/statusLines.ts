@@ -8,6 +8,7 @@ import { safeInspect } from "./safeInspect.ts"
 import { receiptDir, skippedUnits, unitEnv } from "./setup.ts"
 import type { DrivenUnit, Folded } from "./types.ts"
 import { unitEnvFor } from "./unitEnvFor.ts"
+import { manifestNames } from "./lib/manifestKeys.ts"
 import { units } from "./units.ts"
 
 /** The setup section of `dt status`: one entry per unit, then one per package with no unit. */
@@ -71,7 +72,7 @@ export function statusLines(
     const name = manifest.name ?? m.name
     if (name === "dreamteamer" || m.name === own || byModule.has(name)) continue
     const dt = manifest.dreamteamer ?? {}
-    const needs = [...(dt.env ?? []), ...(dt.vars ?? [])].filter(
+    const needs = [...manifestNames(dt.env), ...manifestNames(dt.vars)].filter(
       k => env[k] === undefined || String(env[k]).trim() === ""
     )
     lines.push({
