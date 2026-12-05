@@ -3,7 +3,7 @@ import path from "node:path"
 import type { StatusLine } from "./types.ts"
 import type { PackageJson, SetupCheck, SetupContext, Workspace } from "../types.ts"
 import { discoverModules } from "../workspace/discoverModules.ts"
-import { fold } from "./fold.ts"
+import { fold, holdsNothing } from "./fold.ts"
 import { safeInspect } from "./safeInspect.ts"
 import { receiptDir, skippedUnits, unitEnv } from "./setup.ts"
 import type { DrivenUnit, Folded } from "./types.ts"
@@ -90,6 +90,6 @@ export function statusLines(
 function nextCommand(unitId: string, f: Folded, checks: SetupCheck[]): string {
   if (f.state === "skipped") return `dt setup ${unitId}`
   if (f.state === "ready") return ""
-  const fix = checks.find(c => c.status !== "ready" && c.status !== "configured" && c.fix)?.fix
+  const fix = checks.find(c => c.status !== "ready" && c.status !== "configured" && c.fix && !holdsNothing(c))?.fix
   return fix ?? `dt setup ${unitId}`
 }

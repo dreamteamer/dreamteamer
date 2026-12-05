@@ -180,7 +180,7 @@ export default () => ({ setup: [unit("ts1-hangs", hangs), unit("ts1-ok", ok)] })
   for (const verb of ["status", "doctor", "next"]) assert.equal(startsIn(verb), 1, `${verb}: one inspect`)
 })
 
-test("cr-dt-011 ts1 dup: an inspect that reports one check id twice, ready then blocked, reads blocked in every verb", () => {
+test("cr-dt-011 ts1 dup: an inspect that reports one check id twice, ready then blocked, reads blocked in every verb, its detail naming the unit", () => {
   const root = tmpWorkspace()
   const pkg = install(
     root,
@@ -198,7 +198,7 @@ export default () => ({ setup: [{ id: "ts1-dup", version: 1, inputs: [], inspect
 
   const l = listed(root).by["dup-item"]
   assert.equal(l.state, "blocked", JSON.stringify(l))
-  assert.equal(l.detail, "second")
+  assert.equal(l.detail, "ts1-dup reports check ts1-dup.x twice")
   const s = setupStatusOf(root)
   assert.equal(s.out.items.find(i => i.id === "dup-item").state, "blocked")
   const line = s.out.lines.find(x => x.unit === "ts1-dup")
@@ -211,12 +211,15 @@ export default () => ({ setup: [{ id: "ts1-dup", version: 1, inputs: [], inspect
   const n = setupRun(root, "dup-item").cmd
   assert.deepEqual(n.done, [], "never done, as on a ready item")
   assert.deepEqual(n.eligible, ["dup-item"])
-  assert.match(setupLine(run(root, ["status"]).stdout, "ts1-dup"), /blocked\s+dup — second/)
+  assert.match(
+    setupLine(run(root, ["status"]).stdout, "ts1-dup"),
+    /blocked\s+dup — ts1-dup reports check ts1-dup\.x twice/
+  )
   const d = block(run(root, ["doctor"]).stdout, "ts1-dup")
   assert.match(d, /^ts1-dup — UNAVAILABLE/, d)
   assert.deepEqual(
     d.split("\n").filter(r => /\sdup {2}/.test(r)),
-    ["  ✖ dup  second"],
+    ["  ✖ dup  ts1-dup reports check ts1-dup.x twice"],
     "one row for the id, in its worse state"
   )
 })
@@ -295,4 +298,91 @@ test("cr-dt-011 ts1 item unit: --item naming another unit's item applies nothing
   const none = run(root, ["setup", "ts1-alpha", "--item", "nope"])
   assert.equal(none.code, 2)
   assert.match(none.stderr, /unit ts1-alpha has no item nope — its items: TS1_ALPHA\n?$/)
+})
+
+test("cr-dt-011 dup check detail names unit: a check id reported twice reads the worse of the two in every verb, its detail naming the unit", () => {
+  const root = tmpWorkspace()
+  const pkg = install(
+    root,
+    "@synthetic/q12-twice",
+    `export const apiVersion = 1
+const twice = () => ({ checks: [
+  { id: "q12-dup.bad", status: "ready", title: "bad", detail: "first", evidence: ${EVIDENCE} },
+  { id: "q12-dup.bad", status: "blocked", title: "bad", detail: "second", fix: "rebuild it" },
+  { id: "q12-dup.good", status: "ready", title: "good", detail: "one", evidence: ${EVIDENCE} },
+  { id: "q12-dup.good", status: "ready", title: "good", detail: "two", evidence: ${EVIDENCE} },
+] })
+export default () => ({ setup: [{ id: "q12-dup", version: 1, inputs: [], inspect: twice, plan: () => ({}) }] })
+`
+  )
+  writeItem(pkg, "bad-item", { name: "Bad item", kind: "cache", check: "q12-dup.bad" })
+  writeItem(pkg, "good-item", { name: "Good item", kind: "cache", check: "q12-dup.good" })
+  compiled(root)
+  const BAD = "q12-dup reports check q12-dup.bad twice"
+  const GOOD = "q12-dup reports check q12-dup.good twice"
+
+  const l = listed(root).by
+  assert.deepEqual([l["bad-item"].state, l["bad-item"].detail], ["blocked", BAD])
+  assert.deepEqual([l["good-item"].state, l["good-item"].detail], ["ready", GOOD], "ready twice reads ready")
+  const got = JSON.parse(run(root, ["get", "env/bad-item", "--json"]).stdout)
+  assert.deepEqual([got.state, got.detail], ["blocked", BAD])
+  const s = setupStatusOf(root).out
+  assert.deepEqual(
+    s.items.filter(i => i.id.endsWith("-item")).map(i => [i.id, i.state, i.detail]),
+    [
+      ["bad-item", "blocked", BAD],
+      ["good-item", "ready", GOOD],
+    ]
+  )
+  const line = s.lines.find(x => x.unit === "q12-dup")
+  assert.deepEqual(
+    line.checks.map(c => [c.id, c.status, c.detail]),
+    [
+      ["q12-dup.bad", "blocked", BAD],
+      ["q12-dup.good", "ready", GOOD],
+    ],
+    "one row per id"
+  )
+  assert.equal(line.checks[0].fix, "rebuild it", "the worse row keeps its fix")
+  assert.deepEqual(setupRun(root, "bad-item").cmd.eligible, ["bad-item"])
+  assert.deepEqual(setupRun(root, "good-item").cmd.done, ["good-item"])
+  assert.match(setupLine(run(root, ["status"]).stdout, "q12-dup"), new RegExp(`blocked\\s+bad — ${BAD}`))
+  const d = block(run(root, ["doctor"]).stdout, "q12-dup")
+  assert.deepEqual(d.split("\n").slice(1), [`  ✖ bad  ${BAD} — fix: rebuild it`, `  ✔ good  ${GOOD}`], d)
+})
+
+test("cr-dt-011 optional absent not counted: an absent optional item with no default reads missing on its row and in dt doctor, and its unit's line does not count it", () => {
+  const root = tmpWorkspace()
+  const pkg = install(
+    root,
+    "@synthetic/q12-optional",
+    `export const apiVersion = 1
+const inspect = () => ({ checks: [
+  { id: "q12-opt.core", status: "ready", title: "core", detail: "fine", evidence: ${EVIDENCE} },
+  { id: "q12-opt.gpu", status: "missing", title: "gpu weights", detail: "not downloaded" },
+] })
+export default () => ({ setup: [{ id: "q12-opt", version: 1, inputs: [], inspect, plan: () => ({}) }] })
+`
+  )
+  // an optional key with no default, and an optional cache whose unit check reads missing
+  writeItem(pkg, "Q12_EXTRA", { name: "Extra key", kind: "env-var", needed: "optional" })
+  writeItem(pkg, "q12-gpu", { name: "GPU weights", kind: "cache", needed: "optional", check: "q12-opt.gpu" })
+  compiled(root)
+
+  const l = listed(root).by
+  assert.deepEqual([l.Q12_EXTRA.state, l["q12-gpu"].state], ["missing", "missing"], "each row reads missing")
+  const d = block(run(root, ["doctor"]).stdout, "q12-opt")
+  assert.match(d, /⚠ Extra key {2}Q12_EXTRA is unset/, d)
+  assert.match(d, /⚠ gpu weights {2}not downloaded/, d)
+  // the unit's line counts neither: the rest of it is ready
+  const st = run(root, ["status"]).stdout
+  assert.match(setupLine(st, "q12-opt"), /^ {2}q12-opt\s+ready\b/, st)
+  assert.doesNotMatch(setupLine(st, "q12-opt"), /Extra key|gpu weights/)
+  const json = setupStatusOf(root).out.lines.find(x => x.unit === "q12-opt")
+  assert.equal(json.state, "ready")
+  // a required item still counts
+  writeItem(pkg, "Q12_NEEDED", { name: "Needed key", kind: "env-var" })
+  compiled(root)
+  assert.match(setupLine(run(root, ["status"]).stdout, "q12-opt"), /configured\s+Needed key missing\s/)
+  assert.doesNotMatch(setupLine(run(root, ["status"]).stdout, "q12-opt"), /Extra key|gpu weights/)
 })

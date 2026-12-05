@@ -486,6 +486,8 @@ export interface SetupCheck {
   fix?: string
   /** a verify action's receipt: when it was last proved */
   evidence?: { at?: string; [k: string]: unknown }
+  /** the row of an optional setup item with no default: missing, it reads missing and its unit's line skips it */
+  optional?: boolean
 }
 
 interface SetupEffect {

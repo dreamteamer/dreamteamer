@@ -140,9 +140,16 @@ function withItems(ws: Workspace, u: DrivenUnit, items: Item[], peer: (id: strin
           .map(c => c.check)
       )
     )
+    const evs = evaluateItems(items, checksOf, ctx.env, platform, u.id)
+    // an absent optional item with no default reads missing on its row, which the unit's line skips —
+    // the item's own row, or the one check of this unit it names
+    const absent = (x: (typeof evs)[number]) =>
+      x.item.fields.needed === "optional" && x.item.fields.default === undefined && x.ev.state === "missing"
+    for (const x of evs) if (x.row && absent(x)) x.row.optional = true
+    const quiet = new Set(evs.filter(x => !x.row && absent(x)).map(x => namedChecks(x.item)[0].check))
     return {
-      checks: checks.filter(c => !merged.has(c.id)),
-      items: evaluateItems(items, checksOf, ctx.env, platform, u.id),
+      checks: checks.filter(c => !merged.has(c.id)).map(c => (quiet.has(c.id) ? { ...c, optional: true } : c)),
+      items: evs,
     }
   }
   return {

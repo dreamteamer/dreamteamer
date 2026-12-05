@@ -23,7 +23,7 @@ const rank = (c: SetupCheck): number => {
  * A package's inspect runs under a bound (INSPECT_BOUND_MS): past it, the run is stopped and the unit is
  * one blocked row that says it did not answer, so a late answer never reads ready, and every read in the
  * next minute takes that row without asking again. A check id reported twice is one row, in its worse
- * state, so every verb reads the same. A unit the engine wraps with its items is engine code: its own
+ * state, whose detail names the unit that reported it twice, so every verb reads the same. A unit the engine wraps with its items is engine code: its own
  * call to the package's inspect is the bounded one.
  */
 export function safeInspect(unit: SetupUnit & { items?: unknown[] }, ctx: SetupContext): SetupCheck[] {
@@ -61,6 +61,13 @@ export function safeInspect(unit: SetupUnit & { items?: unknown[] }, ctx: SetupC
   }
   const checks = Array.isArray(r?.checks) ? r.checks : []
   const byId = new Map<string, SetupCheck>()
-  for (const c of checks) if (!byId.has(c?.id) || rank(c) > rank(byId.get(c?.id))) byId.set(c?.id, c)
-  return byId.size === checks.length ? checks : [...byId.values()]
+  const twice = new Set<string>()
+  for (const c of checks) {
+    if (byId.has(c?.id)) twice.add(c?.id)
+    if (!byId.has(c?.id) || rank(c) > rank(byId.get(c?.id))) byId.set(c?.id, c)
+  }
+  // the worse of the two, and a detail that says whose answer it is
+  return twice.size
+    ? [...byId.values()].map(c => (twice.has(c?.id) ? { ...c, detail: `${unit.id} reports check ${c.id} twice` } : c))
+    : checks
 }
