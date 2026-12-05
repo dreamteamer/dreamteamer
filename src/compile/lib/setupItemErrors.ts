@@ -51,12 +51,14 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/
  * The compile rules of `env-setup-items` (cr-dt-011): the owner's kind, the grant, a download's four
  * facts, fields no probe reads, one declaration per requirement, unit membership, the synthesized unit's
  * claimed id, and a key declared in two places. Every message names the item. Pure: compile hands it
- * every installed package's items, every loaded unit, and every package's manifest keys.
+ * every installed package's items, every loaded unit, every package's manifest keys, and the packages
+ * the last compile held (`before`), so a claim refusal names the incoming package (ESI D9).
  */
 export function setupItemErrors(
   items: ItemSource[],
   units: { id: string; module: string; inputs?: SetupInput[] }[],
-  packages: ItemPackage[]
+  packages: ItemPackage[],
+  before: Set<string> | null = null
 ): { errors: string[]; warnings: string[] } {
   const errors: string[] = [],
     warnings: string[] = []
@@ -144,10 +146,22 @@ export function setupItemErrors(
       )
     const id = String(named[0] ?? p.id)
     const by = claimed.get(id)
-    if (by)
+    if (by) {
+      // the incoming package is the one the last compile did not hold; it is the one to stay off and to fix
+      const incoming = before?.has(p.name) && !before.has(by) ? by : p.name
+      const versioned = (n: string): string => {
+        const v = packages.find(x => x.name === n)?.version
+        return v ? `${n}@${v}` : n
+      }
+      const shipsUnit = unitsOf(incoming).length > 0
+      const claimants =
+        incoming === p.name
+          ? `${by} and by the setup items of ${versioned(p.name)}`
+          : `the setup items of ${p.name} and by ${shipsUnit ? "" : "the setup items of "}${versioned(by)}`
       errors.push(
-        `setup unit "${id}" is claimed by ${by} and by the setup items of ${p.name}${p.version ? `@${p.version}` : ""} — nothing was changed; stay on the ${p.name} version installed before, and ask its author to set unit: on its items`
+        `setup unit "${id}" is claimed by ${claimants} — nothing was changed; stay on the ${incoming} version installed before, and ask its author to ${shipsUnit ? "give its setup unit another id" : "set unit: on its items"}`
       )
+    }
     claimed.set(id, p.name)
   }
   return { errors, warnings }

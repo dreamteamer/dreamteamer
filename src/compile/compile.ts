@@ -359,7 +359,8 @@ export function compile(ws: Workspace): 0 {
   const modulePresets = new Map<string, Record<string, string>>() // module preset name -> { member name: exact version } (CR-dt-008)
   const items: ItemSource[] = [] // every package's setup items, as authored
   const itemPackages: ItemPackage[] = [] // every package's name, short id, version and manifest keys
-  const optionalKeys = new Set<string>() // keys an optional item declares: never "missing from .env"
+  // per key: true while every item declaring it is optional with a default — only then never "missing from .env"
+  const quietKeys = new Map<string, boolean>()
   const moduleLocalAssets = [] // {rel, owner, base} — validated with the workspace's own, below
   // the package.json `dreamteamer` block is a closed set of snake_case keys, the workspace's and
   // every module's alike — a key outside it is a typo or a spelling this engine does not read
@@ -559,7 +560,7 @@ export function compile(ws: Workspace): 0 {
       const sink = fields.reference && source.root !== root ? requestedVars : declaredEnv
       if (!sink.has(k)) sink.set(k, [])
       sink.get(k).push(source.name)
-      if (fields.needed === "optional") optionalKeys.add(k)
+      quietKeys.set(k, (quietKeys.get(k) ?? true) && fields.needed === "optional" && fields.default !== undefined)
       if (fields.description && !envMeta.has(k)) envMeta.set(k, { description: String(fields.description) })
     }
     // Gathered here because mpkg is already parsed; refused below, next to the workspace's own
@@ -573,7 +574,9 @@ export function compile(ws: Workspace): 0 {
   }
   {
     const units = extensions.flatMap(e => (e.setup ?? []).map(u => ({ id: u.id, module: e.name, inputs: u.inputs })))
-    const { errors, warnings } = setupItemErrors(items, units, itemPackages)
+    // the packages the last compile held: on a claim, the one it did not hold is the incoming one
+    const before = prevManifest?.modules ? new Set(prevManifest.modules.map(m => m.name)) : null
+    const { errors, warnings } = setupItemErrors(items, units, itemPackages, before)
     for (const w of warnings) console.warn(`⚠ ${w}`)
     if (errors.length) fail(errors.join("\n"))
   }
@@ -624,7 +627,7 @@ export function compile(ws: Workspace): 0 {
       // missing entirely would, or compile says nothing and resolve fails on the same line.
       const present = new Set([...parsedEnv].filter(([, v]) => v.trim() !== "").map(([k]) => k))
       for (const [k, mods] of declaredEnv) {
-        if (present.has(k) || optionalKeys.has(k)) continue
+        if (present.has(k) || quietKeys.get(k)) continue
         const about = envMeta.get(k)?.description ? ` (${envMeta.get(k).description})` : ""
         for (const mod of mods)
           console.warn(`⚠ module ${mod} declares env key ${k}${about} — missing from .env (see .env.example)`)

@@ -50,7 +50,12 @@ function setSkipped(ws: Workspace, unitId: string, on: boolean): void {
  * `dt setup [<unit>] [--item <name>]… [--input k=v]… [--allow <kind>]… [--authorize] [--verify] [--skip] [--no-input] [--json]`
  * Exit: 0 done (pending and blocked steps printed), 1 a unit's apply failed (its blocked line names it — never a crash; D57), 2 usage, 3 a required input missing.
  */
-export async function setupCommand(argv: string[]): Promise<number> {
+export async function setupCommand(args: string[]): Promise<number> {
+  // `--item=<name>` is `--item <name>`, as parseArgs reads every flag: never a scope silently dropped
+  const argv = args.flatMap(a => {
+    const m = /^(--(?:item|input|allow))=(.*)$/s.exec(a)
+    return m ? [m[1], m[2]] : [a]
+  })
   const ws = await openWorkspace()
   const processEnv = process.env
   const tty = !!(process.stdin.isTTY && process.stdout.isTTY)

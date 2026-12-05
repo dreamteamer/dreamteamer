@@ -11,6 +11,9 @@ import path from "node:path"
 import { spawnSync } from "node:child_process"
 import { workspace, installFixture, ENGINE_ROOT, git, readFile, treeHash } from "../helpers/ws.ts"
 import { dump } from "../../src/lib/yaml.ts"
+import { openWorkspace } from "../../src/api.ts"
+import { Store } from "../../src/store/Store.ts"
+import { withComputed } from "../../src/setup/items/snapshot.ts"
 
 const BIN = path.join(ENGINE_ROOT, "bin", "dreamteamer.js")
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "dt-items-read-"))
@@ -257,6 +260,26 @@ test("cr-dt-011 check no inspect: check, compile and fmt never run a unit's insp
   )
   assert.notEqual(run(f.root, ["set", "env-setup-items/five-kinds/five-key", "description=x"], env).code, 0)
   assert.doesNotMatch(fs.readFileSync(shipped, "utf8"), /^(state|detail|verified|next|module):/m)
+})
+
+test("cr-dt-011 cr1 read flag: with the reader installed, store.read and readAll without { computed: true } return no computed field", async () => {
+  const f = fiveKinds()
+  const ws = await openWorkspace(f.root)
+  const store = new Store(ws)
+  withComputed(store, ws)
+  const VIRTUAL = ["module", "state", "detail", "verified", "next"]
+  const id = "five-kinds/five-key"
+  const plain = store.read("env-setup-items", id).fields
+  for (const k of VIRTUAL) assert.equal(k in plain, false, `read without the flag has no ${k}`)
+  const all = [...store.readAll("env-setup-items")]
+  assert.ok(all.length >= 5, "the fixture's items are read")
+  for (const r of all)
+    for (const k of VIRTUAL) assert.equal(k in r.fields, false, `readAll without the flag: ${r.id} has no ${k}`)
+  // the reader is live: the same store, asked, fills them
+  const asked = store.read("env-setup-items", id, { computed: true }).fields
+  assert.equal(asked.state, "missing")
+  assert.equal(asked.module, "@synthetic/five-kinds")
+  assert.ok([...store.readAll("env-setup-items", { computed: true })].every(r => typeof r.fields.state === "string"))
 })
 
 test("cr-dt-011 setupStatus offline: setupStatus makes no network call, writes no file, and reads the states dt list reads", () => {

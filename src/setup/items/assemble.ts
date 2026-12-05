@@ -83,10 +83,15 @@ export function assemble(ws: Workspace, base: DrivenUnit[]): DrivenUnit[] {
   if (!items.length) return base
   const byPackage = new Map<string, DrivenUnit[]>()
   for (const u of base) (byPackage.get(u.module) ?? byPackage.set(u.module, []).get(u.module)).push(u)
+  // a package with no unit gets one, for all its items: the id one of them names, else its short name
+  const named = new Map<string, string>()
+  for (const i of items) if (i.fields.unit !== undefined && !named.has(i.module)) named.set(i.module, i.fields.unit)
   const synthesized = new Map<string, DrivenUnit>()
   for (const item of items) {
     const own = byPackage.get(item.module) ?? []
-    item.unit = item.fields.unit ?? (own.length === 1 ? own[0].id : own.length ? undefined : shortId(item.module))
+    item.unit = own.length
+      ? (item.fields.unit ?? (own.length === 1 ? own[0].id : undefined))
+      : (named.get(item.module) ?? shortId(item.module))
     if (own.length || synthesized.has(item.module)) continue
     const dir = discoverModules(ws.root, ws.pkg).modules.find(m => m.name === item.module)?.root
     synthesized.set(item.module, {

@@ -99,6 +99,35 @@ test("cr-dt-011 A6: a synthesized unit whose id another package's unit claims is
   )
 })
 
+test("cr-dt-011 cr1 collision incoming: the refusal names the package not in the last compile as the one to stay off and to fix, whichever ships the unit", () => {
+  // two item-only packages: the one installed before sorts second, the incoming one first
+  const two = [pkg("@other/twokit", { version: "2.3.0" }), pkg("twokit")]
+  const one = item("twokit/one", "twokit", { name: "one", kind: "env-var", env: "TWO_ONE" })
+  const other = item("twokit/two", "@other/twokit", { name: "two", kind: "env-var", env: "TWO_TWO" })
+  const [a] = setupItemErrors([other, one], [], two, new Set(["twokit"])).errors
+  assert.match(
+    a,
+    /setup unit "twokit" is claimed by the setup items of twokit and by the setup items of @other\/twokit@2\.3\.0 — nothing was changed; stay on the @other\/twokit version installed before, and ask its author to set unit: on its items/
+  )
+  // the incoming package ships the unit; the item-only package was installed before
+  const units = [{ id: "meetings", module: "@acme/calendar", inputs: [] }]
+  const packages = [pkg("@acme/calendar", { version: "4.0.0" }), pkg("@other/meetings", { version: "1.2.0" })]
+  const key = item("meetings/notes-home", "@other/meetings", { name: "home", kind: "env-var", env: "NOTES_HOME" })
+  const [b] = setupItemErrors([key], units, packages, new Set(["@other/meetings"])).errors
+  assert.match(
+    b,
+    /setup unit "meetings" is claimed by the setup items of @other\/meetings and by @acme\/calendar@4\.0\.0/
+  )
+  assert.match(
+    b,
+    /nothing was changed; stay on the @acme\/calendar version installed before, and ask its author to give its setup unit another id/
+  )
+  assert.doesNotMatch(b, /\n/)
+  // the unit case with an incoming item-only package reads as before (A6)
+  const [c] = setupItemErrors([key], units, packages, new Set(["@acme/calendar"])).errors
+  assert.match(c, /stay on the @other\/meetings version installed before, and ask its author to set unit: on its items/)
+})
+
 test("cr-dt-011 key declared twice: a key in a package's manifest and in its item is refused, naming both", () => {
   const key = item("kit/home", "@acme/kit", { name: "home", kind: "env-var", env: "KIT_HOME" })
   assert.match(

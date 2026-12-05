@@ -117,6 +117,37 @@ test("cr-dt-011 item only: --item runs the named item's action and its same-unit
   assert.equal(run(f.root, ["setup", "--item", "five-model"]).code, 2, "--item takes one unit")
 })
 
+test("cr-dt-011 cr1 item equals: --item=<name> runs exactly what --item <name> runs, and never plans the whole unit", () => {
+  const spaced = fiveKinds()
+  const a = run(spaced.root, [
+    "setup",
+    "five",
+    "--item",
+    "five-model",
+    "--input",
+    "FIVE_HOME=five-home",
+    "--allow",
+    "download",
+    "--allow",
+    "machine",
+  ])
+  assert.equal(a.code, 0, a.stderr + a.stdout)
+  const joined = fiveKinds()
+  const b = run(joined.root, [
+    "setup",
+    "five",
+    "--item=five-model",
+    "--input=FIVE_HOME=five-home",
+    "--allow=download",
+    "--allow=machine",
+  ])
+  assert.equal(b.code, a.code, b.stderr + b.stdout)
+  assert.deepEqual(applied(joined.root), ["fetch-model"], "only the named item's action reached apply; tune never did")
+  assert.equal(b.stdout, a.stdout.split(spaced.root).join(joined.root))
+  assert.equal(readFile(joined.root, ".env"), readFile(spaced.root, ".env"))
+  assert.doesNotMatch(readFile(joined.root, ".env") ?? "", /FIVE_KEY/)
+})
+
 test("cr-dt-011 cross unit: a dependency in another unit is reported with its state and command; nothing of it runs and the item waits", () => {
   const f = fiveKinds()
   const other = writeModule(f.root, "other")

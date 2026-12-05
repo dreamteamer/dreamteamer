@@ -20,6 +20,8 @@ const UNIT_STATE: Record<string, DoctorRow["state"]> = {
   blocked: "bad",
 }
 
+const RANK: Record<DoctorRow["state"], number> = { ok: 0, warn: 1, bad: 2 }
+
 const verdictOf = (checks: DoctorRow[]): "READY" | "DEGRADED" | "UNAVAILABLE" =>
   checks.some(k => k.state === "bad") ? "UNAVAILABLE" : checks.some(k => k.state === "warn") ? "DEGRADED" : "READY"
 
@@ -74,6 +76,7 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
   // so `--strict` fails on what blocks and a never-verified capability reads degraded, never ready
   const env = unitEnv(ws)
   const shared = new Map<string, { row: DoctorRow; modules: string[] }>()
+  const relies = new Map<Capability, DoctorRow[]>() // the shared rows a module's heading folds, shown under another
   for (const u of units(ws)) {
     // the rule status and setup apply: a refused secret-path is never handed to the unit, and is its own row
     const { env: unitEnvHere, refused } = unitEnvFor(u, env)
@@ -81,7 +84,8 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
       ...refused,
       ...safeInspect(u, { root: ws.root, ws, dt, env: unitEnvHere, tty: false, receiptDir: receiptDir(ws, u.id) }),
     ].map(c => (c.id === `${u.id}.inspect` ? { ...c, id: "inspect", fix: `report it to ${u.module}` } : c))
-    const rows: DoctorRow[] = []
+    const rows: DoctorRow[] = [],
+      leans: DoctorRow[] = []
     for (const c of checks) {
       const row: DoctorRow = {
         label: c.title ?? c.id,
@@ -92,11 +96,19 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
       // a key items of several packages share is one requirement: one row, naming every module that needs it
       const key = u.items?.find(i => i.id === c.id)?.fields.env
       const first = key && shared.get(key)
-      if (first) first.modules.push(u.module)
-      else rows.push(row)
+      if (first) {
+        // shown once, under the first module, in the worse of the two states (required if either says so);
+        // this module's heading still folds it, so it never reads READY while that row is not ready
+        first.modules.push(u.module)
+        if (RANK[row.state] > RANK[first.row.state])
+          Object.assign(first.row, { state: row.state, detail: row.detail, fix: row.fix })
+        leans.push(first.row)
+      } else rows.push(row)
       if (key && !first) shared.set(key, { row, modules: [u.module] })
     }
-    caps.push({ name: u.id, checks: rows })
+    const cap = { name: u.id, checks: rows }
+    caps.push(cap)
+    if (leans.length) relies.set(cap, leans)
   }
   for (const { row, modules } of shared.values())
     if (modules.length > 1) row.label += ` (needed by ${modules.map(m => m.replace(/^@[^/]+\//, "")).join(", ")})`
@@ -115,5 +127,5 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
       ),
     })
   }
-  return caps.map(c => ({ ...c, verdict: verdictOf(c.checks) }))
+  return caps.map(c => ({ ...c, verdict: verdictOf([...c.checks, ...(relies.get(c) ?? [])]) }))
 }

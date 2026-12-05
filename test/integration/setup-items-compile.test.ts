@@ -73,3 +73,23 @@ test("cr-dt-011 shared key: reference: true keeps the key a requested var, so ${
     /env-setup-items\/tool\/shared-home: SHARED_HOME is declared again by env-setup-items\/kit\/shared-home/
   )
 })
+
+test("cr-dt-011 cr1 optional sharer: compile warns missing from .env for a key any item requires or an optional item leaves without a default", () => {
+  const f = workspace({ compile: false })
+  for (const m of ["kit", "tool", "quiet", "bare"]) writeModule(f.root, m)
+  writeItem(f.root, "kit", "shared-key", { name: "Shared", kind: "env-var", env: "SHARED_KEY", needed: "required" })
+  writeItem(f.root, "tool", "shared-key", { name: "Shared", kind: "env-var", env: "SHARED_KEY", needed: "optional" })
+  writeItem(f.root, "quiet", "lang", {
+    name: "Language",
+    kind: "env-var",
+    env: "QUIET_LANG",
+    needed: "optional",
+    default: "auto",
+  })
+  writeItem(f.root, "bare", "extra", { name: "Extra", kind: "env-var", env: "BARE_EXTRA", needed: "optional" })
+  fs.writeFileSync(path.join(f.root, ".env"), "OTHER=1\n")
+  const warned = compileQuietly(f.ws).warnings.join("\n")
+  assert.match(warned, /module kit declares env key SHARED_KEY .*missing from \.env/, warned)
+  assert.match(warned, /declares env key BARE_EXTRA .*missing from \.env/, "optional with no default reads missing")
+  assert.doesNotMatch(warned, /QUIET_LANG/, "optional with a default, on every item: silent")
+})

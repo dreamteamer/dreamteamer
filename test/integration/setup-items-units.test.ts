@@ -209,3 +209,84 @@ test("cr-dt-011 shared key: one key two packages' items need is one doctor row n
   assert.equal(d.match(/Shared key/g)?.length, 1, d)
   assert.match(d, /⚠ Shared key \(needed by kit, tool\) {2}SHARED_KEY is unset/)
 })
+
+test("cr-dt-011 cr1 doctor shared heading: a key two modules' items share is one row naming both, and neither heading reads READY while it is unset", () => {
+  const f = workspace({ compile: false })
+  writeItem(writeModule(f.root, "kit"), "shared-key", {
+    name: "Shared key",
+    kind: "env-var",
+    env: "SHARED_KEY",
+    needed: "required",
+  })
+  writeItem(writeModule(f.root, "tool"), "shared-key", {
+    name: "Shared key",
+    kind: "env-var",
+    env: "SHARED_KEY",
+    needed: "optional",
+  })
+  assert.equal(run(f.root, ["compile"]).code, 0)
+  const d = run(f.root, ["doctor"]).stdout
+  assert.equal(d.match(/Shared key/g)?.length, 1, d)
+  assert.match(d, /⚠ Shared key \(needed by kit, tool\) {2}SHARED_KEY is unset/)
+  for (const m of ["kit", "tool"]) {
+    assert.notEqual(block(d, m), "", `${m} has a block\n${d}`)
+    assert.match(block(d, m).split("\n")[0], new RegExp(`^${m} — DEGRADED$`), d)
+  }
+  const json = JSON.parse(run(f.root, ["doctor", "--json"]).stdout)
+  assert.equal(json.capabilities.find(c => c.name === "tool").verdict, "DEGRADED")
+  // set, the row is ready and both headings read READY again
+  fs.writeFileSync(path.join(f.root, ".env"), "SHARED_KEY=synthetic\n")
+  const ok = run(f.root, ["doctor"]).stdout
+  for (const m of ["kit", "tool"]) assert.match(block(ok, m).split("\n")[0], new RegExp(`^${m} — READY$`), ok)
+})
+
+test("cr-dt-011 cr1 mixed unit: in a package with no unit, items naming the unit in part all join that one unit with a state", () => {
+  const f = workspace({ compile: false })
+  const mix = writeModule(f.root, "mixkit")
+  writeItem(mix, "alpha", { name: "Alpha key", kind: "env-var", env: "MIX_ALPHA" })
+  writeItem(mix, "beta", { name: "Beta key", kind: "env-var", env: "MIX_BETA", unit: "mixunit" })
+  const c = run(f.root, ["compile"])
+  assert.equal(c.code, 0, c.stderr + c.stdout)
+
+  const listed = JSON.parse(run(f.root, ["list", "env-setup-items", "--json"]).stdout)
+  for (const id of ["mixkit/alpha", "mixkit/beta"]) {
+    const x = listed.find(i => i.id === id)
+    assert.ok(x, `${id} is listed`)
+    assert.equal(x.module, "mixkit", `${id} has its module`)
+    assert.equal(x.state, "missing", `${id} reads a state`)
+    assert.match(x.next, /^dt setup mixunit --item /, `${id} is set up through the one unit`)
+  }
+  const s = run(f.root, ["status"]).stdout
+  assert.match(line(s, "mixunit"), /Alpha key missing · Beta key missing/, s)
+  assert.equal(line(s, "mixkit"), "", "no second unit under the short name")
+  const rows = block(run(f.root, ["doctor"]).stdout, "mixunit")
+    .split("\n")
+    .slice(1)
+  assert.equal(rows.length, 2, rows.join("\n"))
+  const r = run(f.root, ["setup", "mixunit", "--input", "MIX_ALPHA=a", "--input", "MIX_BETA=b"])
+  assert.equal(r.code, 0, r.stderr + r.stdout)
+  assert.match(readFile(f.root, ".env") ?? "", /^MIX_ALPHA=a$/m)
+  assert.match(readFile(f.root, ".env") ?? "", /^MIX_BETA=b$/m)
+})
+
+test("cr-dt-011 cr1 collision incoming: two item-only packages on one synthesized id: the refusal names the incoming package to stay off and to fix", () => {
+  const f = workspace({ compile: false })
+  const kit = install(f.root, "twokit", { files: ["env-setup-items"], dreamteamer: {} })
+  writeItem(kit, "one", { name: "One", kind: "env-var", env: "TWO_ONE" })
+  assert.equal(run(f.root, ["compile"]).code, 0)
+  git(f.root, ["add", "-A"])
+  git(f.root, ["commit", "-qm", "fixture: twokit compiled"])
+
+  // the incoming package sorts first, so it claims "twokit" before the package already installed does
+  const other = install(f.root, "@other/twokit", { version: "2.3.0", files: ["env-setup-items"], dreamteamer: {} })
+  writeItem(other, "two", { name: "Two", kind: "env-var", env: "TWO_TWO" })
+  const c = run(f.root, ["compile"])
+  assert.notEqual(c.code, 0)
+  const said = c.stderr + c.stdout
+  assert.match(
+    said,
+    /setup unit "twokit" is claimed by the setup items of twokit and by the setup items of @other\/twokit@2\.3\.0 — nothing was changed; stay on the @other\/twokit version installed before, and ask its author to set unit: on its items/,
+    said
+  )
+  assert.doesNotMatch(said, /twokit@1\.0\.0/, "the package already installed is not the one blamed")
+})
