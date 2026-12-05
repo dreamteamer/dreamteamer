@@ -73,6 +73,7 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
   // a setup unit's inspect, as rows: ready/configured → ok, unverified/missing → warn, blocked → bad —
   // so `--strict` fails on what blocks and a never-verified capability reads degraded, never ready
   const env = unitEnv(ws)
+  const shared = new Map<string, { row: DoctorRow; modules: string[] }>()
   for (const u of units(ws)) {
     // the rule status and setup apply: a refused secret-path is never handed to the unit, and is its own row
     const { env: unitEnvHere, refused } = unitEnvFor(u, env)
@@ -80,16 +81,25 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
       ...refused,
       ...safeInspect(u, { root: ws.root, ws, dt, env: unitEnvHere, tty: false, receiptDir: receiptDir(ws, u.id) }),
     ].map(c => (c.id === `${u.id}.inspect` ? { ...c, id: "inspect", fix: `report it to ${u.module}` } : c))
-    caps.push({
-      name: u.id,
-      checks: checks.map(c => ({
+    const rows: DoctorRow[] = []
+    for (const c of checks) {
+      const row: DoctorRow = {
         label: c.title ?? c.id,
         state: UNIT_STATE[c.status] ?? "bad",
         detail: c.detail ?? (UNIT_STATE[c.status] ? "" : `unknown status ${JSON.stringify(c.status)}`),
         fix: c.fix,
-      })),
-    })
+      }
+      // a key items of several packages share is one requirement: one row, naming every module that needs it
+      const key = u.items?.find(i => i.id === c.id)?.fields.env
+      const first = key && shared.get(key)
+      if (first) first.modules.push(u.module)
+      else rows.push(row)
+      if (key && !first) shared.set(key, { row, modules: [u.module] })
+    }
+    caps.push({ name: u.id, checks: rows })
   }
+  for (const { row, modules } of shared.values())
+    if (modules.length > 1) row.label += ` (needed by ${modules.map(m => m.replace(/^@[^/]+\//, "")).join(", ")})`
   for (const e of (ws.extensions ?? []).filter(x => x.doctor)) {
     const name = e.name.replace(/^@[^/]+\//, "")
     let checks: DoctorRow[]

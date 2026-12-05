@@ -1,9 +1,12 @@
 import type { SetupAction, SetupCheck, SetupInput, SetupUnit } from "../types.ts"
+import type { Item } from "./items/types.ts"
 
 /** A unit as the driver runs it: the validated unit, its package's folder and the env keys the package declares. */
 export interface DrivenUnit extends SetupUnit {
   dir?: string
   declared: Set<string>
+  /** the setup items merged into it (src/setup/items/assemble.ts) */
+  items?: Item[]
 }
 
 /** One `--input` flag: `unit` is null for the unscoped `id=value` form. */

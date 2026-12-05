@@ -1,0 +1,4 @@
+  probe       configured   probe home missing · label missing · token file missing · weights missing · tuned missing · live check unverified   → dt setup probe
+  plain-data  no setup   needs: DATA_ROOT   → set DATA_ROOT in .env
+  plain-kit   no setup   needs: KIT_TOKEN, KIT_HOME   → set KIT_TOKEN, KIT_HOME in .env
+✔ .dreamteamer is fresh

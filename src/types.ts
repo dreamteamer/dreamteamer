@@ -505,6 +505,8 @@ export interface SetupAction {
   state?: string
   reason?: string
   env?: Record<string, unknown>
+  /** what a download fetches (source, size, revision or checksum, licence), from the setup item naming the action */
+  download?: Record<string, unknown>
 }
 
 export interface SetupPlan {

@@ -58,4 +58,5 @@ export const asCheck = (item: Item, ev: Evaluation): SetupCheck => ({
       ? `${ev.state.replace(/-/g, " ")} — ${ev.detail}`
       : ev.detail,
   ...(ev.verified ? { evidence: { at: ev.verified } } : {}),
+  ...(ev.next ? { fix: ev.next } : {}),
 })
