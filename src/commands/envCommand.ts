@@ -137,10 +137,11 @@ async function writeVerb(verb: string, args: string[], io: Term | null, stdinIsT
   const toAt = args.findIndex(a => a === "--to" || a.startsWith("--to="))
   const to = toAt === -1 ? undefined : args[toAt].startsWith("--to=") ? args[toAt].slice(5) : args[toAt + 1]
   const words = args.filter((a, i) => !a.startsWith("--") && !(toAt !== -1 && i === toAt + 1))
-  // after the verb a bare --workspace is this workspace's .env: a word after it is a path meant for the
-  // global flag, never a row or a key (cr-dt-012 cr1)
+  // after the verb a bare --workspace is this workspace's .env, before the key as after it (cr-dt-012 cr2): a
+  // word after it that is no key and no KEY=VALUE is a path meant for the global flag (cr1)
   const wsAt = args.indexOf("--workspace")
-  if (wsAt !== -1 && args[wsAt + 1] !== undefined && !args[wsAt + 1].startsWith("--"))
+  const next = wsAt === -1 ? undefined : args[wsAt + 1]
+  if (next !== undefined && !next.startsWith("--") && !/^[A-Z][A-Z0-9_]*(=|$)/.test(next))
     throw new EnvRefusal(
       "usage",
       `--workspace after dt env ${verb} names this workspace's .env and takes no path — another workspace is named before the verb: dt -w <path> env ${verb} …${verb === "add" ? "; a row goes before --workspace" : ""}`,

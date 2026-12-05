@@ -116,6 +116,34 @@ test("cr-dt-012 cr1 add-workspace-path: dt env add KEY --workspace <path> exits 
   assert.match(dotenvOf(fx), /row-one\nrow-two/)
 })
 
+test("cr-dt-012 cr2 workspace-before-key: dt env set|unset|add --workspace KEY… writes this workspace's .env as with the flag after the key; a path after the flag still exits 2", () => {
+  const fx = envFixture(ROWS)
+  const set = run(fx, ["env", "set", "--workspace", "LAYERS_KEY=before-synthetic"])
+  assert.equal(set.code, 0, set.out)
+  assert.match(dotenvOf(fx), /^LAYERS_KEY=before-synthetic$/m)
+  assert.ok(!fs.existsSync(fx.userFile), "the user file is not written")
+  const add = run(fx, ["env", "add", "--workspace", "LAYERS_ROWS", "row-before"])
+  assert.equal(add.code, 0, add.out)
+  assert.match(dotenvOf(fx), /^LAYERS_ROWS=row-before$/m)
+  const unset = run(fx, ["env", "unset", "--workspace", "LAYERS_KEY"])
+  assert.equal(unset.code, 0, unset.out)
+  assert.doesNotMatch(dotenvOf(fx), /LAYERS_KEY/)
+  // a word after the bare flag that is no key, nor KEY=VALUE, is a path meant for the global flag
+  const other = envFixture(ROWS)
+  for (const args of [
+    ["env", "set", "LAYERS_KEY=after-synthetic", "--workspace", other.root],
+    ["env", "set", "--workspace", other.root, "LAYERS_KEY=after-synthetic"],
+    ["env", "unset", "--workspace", "../elsewhere", "LAYERS_ROWS"],
+    ["env", "add", "--workspace", other.root, "LAYERS_ROWS", "row-after"],
+  ]) {
+    const r = run(fx, args)
+    assert.equal(r.code, 2, `dt ${args.join(" ")}: ${r.out}`)
+    assert.match(r.out, /dt -w <path> env (set|unset|add)/)
+  }
+  assert.doesNotMatch(dotenvOf(fx), /after-synthetic|row-after/, "nothing written here")
+  assert.equal(dotenvOf(other), "", "nor there")
+})
+
 test("cr-dt-012 cr1 stdin-terminal: dt env set KEY --stdin with a terminal on stdin exits 2 naming the pipe, never reading or echoing", async () => {
   const fx = envFixture()
   const { keyboard, screen } = fakeTty()
