@@ -32,10 +32,18 @@ export function itemScope(
 ): ItemScope {
   const items = unit.items ?? []
   const unknown = names.filter(n => !items.some(i => nameOf(i) === n || i.id === n))
-  if (unknown.length)
-    throw usage(
-      `unit ${unit.id} has no item ${unknown.join(", ")} — its items: ${items.map(nameOf).join(", ") || "(none)"}`
+  if (unknown.length) {
+    // a name another unit has is said so, with the command that runs it there
+    const elsewhere = unknown.flatMap(n =>
+      all
+        .filter(u => u !== unit)
+        .flatMap(u => (u.items ?? []).filter(i => nameOf(i) === n || i.id === n).map(i => [n, u.id, nameOf(i)]))
+        .map(([n, u, name]) => `; ${n} is an item of unit ${u}: dt setup ${u} --item ${name}`)
     )
+    throw usage(
+      `unit ${unit.id} has no item ${unknown.join(", ")} — its items: ${items.map(nameOf).join(", ") || "(none)"}${elsewhere.join("")}`
+    )
+  }
   const owner = new Map(all.flatMap(u => (u.items ?? []).map(i => [i.id, u] as const)))
   const scope = new Set<Item>()
   const waits: ItemWait[] = []
