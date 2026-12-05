@@ -84,3 +84,7 @@ export function envDeclarations(ws: Workspace): Map<string, EnvDecl[]> {
         if (i.env) add(i.env, { from: `unit ${u.id} input ${i.id}`, module: e.name, input: i.kind })
   return out
 }
+
+/** The keys whose value is a secret (ENV D8), from every declaration in the workspace. */
+export const secretNames = (ws: Workspace): Set<string> =>
+  new Set([...envDeclarations(ws)].filter(([k, d]) => isSecret(k, d)).map(([k]) => k))

@@ -1,6 +1,12 @@
 import type { SetupCheck } from "../../types.ts"
 import { CHECK_STATUSES, DID_NOT_ANSWER } from "../consts.ts"
-import type { Evaluation, Item, Platform } from "./types.ts"
+import { isSecret } from "../lib/secretKeys.ts"
+import type { Evaluation, Item, ItemFields, Platform } from "./types.ts"
+
+const declOf = (f: ItemFields) => ({
+  ...(typeof f.secret === "boolean" ? { secret: f.secret } : {}),
+  input: f.input ?? (f.kind === "path" ? "path" : "string"),
+})
 
 const excludes = (list: string[] | undefined, here: string): boolean => Array.isArray(list) && !list.includes(here)
 
@@ -73,6 +79,9 @@ export function evaluate(
     ev = { state: probe.status, detail: probe.detail ?? "", verified: probe.evidence?.at ?? null, next: "" }
   else ev = { state: "declared", detail: "nothing checks this", verified: null, next: "" }
   if (["ready", "no-evidence", "declared"].includes(ev.state)) return ev
+  // a secret is never given --input (ENV D8): a person types it at the muted prompt
+  if (f.performer !== "unit" && f.env && ev.state === "missing" && isSecret(f.env, [{ from: item.id, ...declOf(f) }]))
+    return { ...ev, next: `dt env set ${f.env}` }
   const input = f.performer !== "unit" && f.env && ev.state === "missing" ? ` --input ${f.env}=<value>` : ""
   return { ...ev, next: `dt setup ${item.unit} --item ${item.id}${input}` }
 }

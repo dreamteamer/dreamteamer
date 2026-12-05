@@ -141,19 +141,9 @@ test("cr-dt-011 line 3: from missing to ready nothing tracked records a state; a
   const was = new Set(paths())
   const s = run(
     f.root,
-    [
-      "setup",
-      "five",
-      "--input",
-      "FIVE_KEY=synthetic",
-      "--input",
-      "FIVE_HOME=cache",
-      "--allow",
-      "download",
-      "--allow",
-      "machine",
-    ],
-    { PATH }
+    ["setup", "five", "--input", "FIVE_HOME=cache", "--allow", "download", "--allow", "machine"],
+    // a secret is never given --input (cr-dt-012 line 18): the shell holds it, and setup writes it into .env
+    { PATH, FIVE_KEY: "synthetic" }
   )
   assert.equal(s.code, 0, s.stderr + s.stdout)
   const after = states(f.root, { PATH })
@@ -214,7 +204,7 @@ test("cr-dt-011 line 5: dt status, doctor, list, get and next on setup items mak
   const got = JSON.parse(run(f.root, ["get", "env/FIVE_KEY", "--json"]).stdout)
   assert.equal(got.state, "missing")
   assert.deepEqual(got.modules, ["@synthetic/five-kinds"])
-  assert.equal(got.next, "dt setup five --item FIVE_KEY --input FIVE_KEY=<value>")
+  assert.equal(got.next, "dt env set FIVE_KEY", "a secret is never given --input (cr-dt-012 line 18)")
 })
 
 test("cr-dt-011 check no inspect: check, compile and fmt never run a unit's inspect; dt set on an item's source stores no computed field", () => {

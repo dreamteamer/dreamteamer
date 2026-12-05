@@ -8,6 +8,7 @@ import { runUnit } from "./runUnit.ts"
 import { droppedKeys, skippedUnits } from "./setup.ts"
 import { EXIT } from "../lib/consts.ts"
 import { ttyIO } from "./ttyIO.ts"
+import { secretNames } from "./lib/secretKeys.ts"
 import type { InputFlag, UnitResult } from "./types.ts"
 import { units } from "./units.ts"
 import { gitOk } from "../lib/git/gitOk.ts"
@@ -65,6 +66,7 @@ export async function setupAndCommit(
         noInput,
         prompt: io?.prompt ?? term?.prompt ?? null,
         lenient: true,
+        secret: secretNames(fresh),
       })
       ignored = filled.ignored
       const written = new Map<string, { unit: string; value: unknown }>() // one run never lets two units disagree on a key (he3)

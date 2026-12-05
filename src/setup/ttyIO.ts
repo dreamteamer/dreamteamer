@@ -1,10 +1,78 @@
 import readline from "node:readline/promises"
+import { Writable } from "node:stream"
 import type { SetupIO } from "./types.ts"
 
-/** The terminal's prompt and y/n, on one readline — `dt setup` and `dt install` share it. */
-export function ttyIO(): SetupIO & { close: () => void } {
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout })
-  return { prompt: ttyPrompt(rl), ask: ttyAsk(rl), close: () => rl.close() }
+type Keyboard = NodeJS.ReadableStream & { isTTY?: boolean; setRawMode?: (on: boolean) => unknown }
+type Screen = NodeJS.WritableStream & { isTTY?: boolean; columns?: number; rows?: number }
+
+/**
+ * The terminal's prompt and y/n, on one readline — `dt setup` and `dt install` share it. The streams are
+ * the process's own unless a test hands in a fake terminal. What is typed is echoed through a gate that a
+ * muted prompt closes (cr-dt-012, ENV D8): nothing is drawn per keystroke, not even a mask.
+ */
+export function ttyIO({
+  input = process.stdin,
+  output = process.stdout,
+}: { input?: Keyboard; output?: Screen } = {}): SetupIO & { close: () => void } {
+  let muted = false
+  const echo = new Writable({
+    write(chunk, _enc, cb) {
+      if (!muted) output.write(chunk)
+      cb()
+    },
+  }) as Writable & { isTTY?: boolean; columns?: number; rows?: number }
+  echo.isTTY = output.isTTY
+  Object.defineProperty(echo, "columns", { get: () => output.columns })
+  Object.defineProperty(echo, "rows", { get: () => output.rows })
+  const resize = () => echo.emit("resize")
+  output.on?.("resize", resize)
+  const rl = readline.createInterface({ input, output: echo, terminal: !!output.isTTY })
+  // whatever ends the process, the terminal is not left in raw mode with its echo off
+  const restore = () => {
+    if (input.isTTY) input.setRawMode?.(false)
+  }
+  process.on("exit", restore)
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    muted = false
+    rl.close()
+    restore()
+    output.off?.("resize", resize)
+    process.off("exit", restore)
+  }
+  const hidden = async (text: string): Promise<string | null> => {
+    output.write(text)
+    muted = true
+    const stop = new AbortController()
+    // a Ctrl-C typed in raw mode reaches readline as a key; a SIGINT sent to the process is a signal: both
+    // answer nothing, and the signal also ends the session so the terminal is handed back as it was
+    const typed = () => stop.abort()
+    const signal = () => {
+      stop.abort()
+      close()
+    }
+    rl.on("SIGINT", typed)
+    process.on("SIGINT", signal)
+    try {
+      const answer = await rl.question("", { signal: stop.signal })
+      return answer.trim() === "" ? null : answer
+    } catch {
+      return null
+    } finally {
+      // a half-typed secret is cleared from readline's line, still muted, so the next prompt never sees it
+      if (!closed) {
+        rl.write(null, { ctrl: true, name: "e" })
+        rl.write(null, { ctrl: true, name: "u" })
+      }
+      muted = false
+      rl.off("SIGINT", typed)
+      process.off("SIGINT", signal)
+      output.write("\n")
+    }
+  }
+  return { prompt: ttyPrompt(rl, hidden), ask: ttyAsk(rl), close }
 }
 
 /** an EOF (Ctrl-D) at a prompt is no answer — the input stays missing (exit 3), the action declined — never a crash */
@@ -16,11 +84,17 @@ const question = async (rl: readline.Interface, text: string): Promise<string> =
   }
 }
 
+/**
+ * The value prompt. Muted (a secret): no default is shown, nothing typed is drawn, and Ctrl-C or an empty
+ * answer returns null — nothing is written.
+ */
 const ttyPrompt =
-  (rl: readline.Interface): SetupIO["prompt"] =>
-  async (input, def) => {
+  (rl: readline.Interface, hidden: (text: string) => Promise<string | null>): SetupIO["prompt"] =>
+  async (input, def, { muted = false } = {}) => {
+    const label = input.prompt ?? input.title ?? input.id
+    if (muted) return hidden(`${label} (hidden, enter to skip): `)
     const hint = def !== undefined ? ` [${def}]` : input.required ? " (required)" : " (enter to skip)"
-    const answer = await question(rl, `${input.prompt ?? input.title ?? input.id}${hint}: `)
+    const answer = await question(rl, `${label}${hint}: `)
     return answer === "" ? def : answer
   }
 

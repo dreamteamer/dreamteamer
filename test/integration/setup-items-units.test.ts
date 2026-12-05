@@ -106,16 +106,14 @@ test("cr-dt-011 line 1: a module with no code and two items: one folded status l
   const d = run(f.root, ["doctor"])
   const rows = block(d.stdout, "kit").split("\n").slice(1)
   assert.equal(rows.length, 2, d.stdout)
-  assert.match(
-    rows.join("\n"),
-    /⚠ Kit token {2}KIT_TOKEN is unset — fix: dt setup kit --item KIT_TOKEN --input KIT_TOKEN=<value>/
-  )
+  assert.match(rows.join("\n"), /⚠ Kit token {2}KIT_TOKEN is unset — fix: dt env set KIT_TOKEN/)
   assert.match(
     rows.join("\n"),
     /⚠ Kit CLI {2}kit-cli-synthetic-absent is not on PATH — fix: dt setup kit --item kit-cli/
   )
 
-  const r = run(f.root, ["setup", "kit", "--input", "KIT_TOKEN=synthetic-value"])
+  // a secret is never given --input (cr-dt-012 line 18): the shell holds it, and setup writes it into .env
+  const r = run(f.root, ["setup", "kit"], { KIT_TOKEN: "synthetic-value" })
   assert.equal(r.code, 0, r.stderr + r.stdout)
   assert.match(readFile(f.root, ".env") ?? "", /^KIT_TOKEN=synthetic-value$/m)
   assert.doesNotMatch(r.stdout + r.stderr, /synthetic-value/, "a secret's value never prints")

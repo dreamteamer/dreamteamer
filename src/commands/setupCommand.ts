@@ -11,6 +11,7 @@ import { runUnit } from "../setup/runUnit.ts"
 import { SetupUsage, droppedKeys, receiptDir, skippedUnits, unitEnv } from "../setup/setup.ts"
 import { EXIT } from "../lib/consts.ts"
 import { ttyIO } from "../setup/ttyIO.ts"
+import { secretNames } from "../setup/lib/secretKeys.ts"
 import type { InputFlag, UnitResult } from "../setup/types.ts"
 import { unitEnvFor } from "../setup/unitEnvFor.ts"
 import { units } from "../setup/units.ts"
@@ -50,7 +51,10 @@ function setSkipped(ws: Workspace, unitId: string, on: boolean): void {
  * `dt setup [<unit>] [--item <name>]… [--input k=v]… [--allow <kind>]… [--authorize] [--verify] [--skip] [--no-input] [--json]`
  * Exit: 0 done (pending and blocked steps printed), 1 a unit's apply failed (its blocked line names it — never a crash; D57), 2 usage, 3 a required input missing.
  */
-export async function setupCommand(args: string[]): Promise<number> {
+export async function setupCommand(
+  args: string[],
+  { io = null }: { io?: ReturnType<typeof ttyIO> | null } = {}
+): Promise<number> {
   // `--item=<name>` is `--item <name>`, as parseArgs reads every flag: never a scope silently dropped
   const argv = args.flatMap(a => {
     const m = /^(--(?:item|input|allow))=(.*)$/s.exec(a)
@@ -58,7 +62,8 @@ export async function setupCommand(args: string[]): Promise<number> {
   })
   const ws = await openWorkspace()
   const processEnv = process.env
-  const tty = !!(process.stdin.isTTY && process.stdout.isTTY)
+  // a terminal handed in (a test's fake one) is a terminal
+  const tty = !!io || !!(process.stdin.isTTY && process.stdout.isTTY)
   const log = console.log
   const env = unitEnv(ws, processEnv)
   const json = argv.includes("--json")
@@ -141,13 +146,13 @@ export async function setupCommand(args: string[]): Promise<number> {
   const run = chosen
     .filter(u => !skipped.has(u.id))
     .map(u => (scope ? { ...u, inputs: (u.inputs ?? []).filter(i => !scope.outside.has(i.env)) } : u))
-  const term = tty && !noInput ? ttyIO() : null
+  const term = tty && !noInput ? (io ?? ttyIO()) : null
   const prompt = term?.prompt ?? null
   const ask = term?.ask ?? null
   let code: number = EXIT.done
   const results: UnitResult[] = []
   try {
-    const filled = await fillInputs(run, { flags: inputFlags, env, tty, noInput, prompt })
+    const filled = await fillInputs(run, { flags: inputFlags, env, tty, noInput, prompt, secret: secretNames(ws) })
     const written = new Map<string, { unit: string; value: unknown }>() // the keys this run's env actions wrote, by unit — one run never lets two units disagree on a key
     for (const u of run) {
       const r = await runUnit(ws, u, {
@@ -208,7 +213,7 @@ export async function setupCommand(args: string[]): Promise<number> {
     }
     throw e
   } finally {
-    term?.close()
+    if (term !== io) term?.close() // a terminal handed in is closed by whoever handed it in
   }
   if (json) {
     log(JSON.stringify({ workspace: { root: ws.root, name: ws.pkg?.name ?? null }, units: results }, null, 2))

@@ -192,8 +192,6 @@ test("cr-dt-011 line 6: in a terminal with every --allow and --authorize, a perm
       "five",
       "--input",
       "FIVE_HOME=five-home",
-      "--input",
-      "FIVE_KEY=synthetic",
       "--allow",
       "download",
       "--allow",
@@ -202,7 +200,9 @@ test("cr-dt-011 line 6: in a terminal with every --allow and --authorize, a perm
       "machine",
       "--authorize",
     ],
-    "y"
+    "y",
+    // a secret is never given --input (cr-dt-012 line 18): the shell holds it
+    { FIVE_KEY: "synthetic" }
   )
   assert.equal(r.code, 0, r.stdout + r.stderr)
   assert.match(

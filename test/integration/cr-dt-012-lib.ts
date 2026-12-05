@@ -125,6 +125,19 @@ export interface RunOptions {
   home?: string
 }
 
+/** The CLI's minimal environment under `home`: the shell layer is exactly `env`. */
+export const cliEnv = (home: string, env: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  PATH: process.env.PATH ?? "",
+  HOME: home,
+  USERPROFILE: home,
+  TMPDIR: process.env.TMPDIR ?? "",
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@example.invalid",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@example.invalid",
+  ...env,
+})
+
 /** The CLI, with the fixture's HOME and a minimal environment: the shell layer is exactly `env`. */
 export function run(fx: { root: string; home: string }, args: string[], o: RunOptions = {}) {
   const r = spawnSync(process.execPath, [...(o.node ?? []), BIN, ...args], {
@@ -133,17 +146,7 @@ export function run(fx: { root: string; home: string }, args: string[], o: RunOp
     timeout: 60_000,
     killSignal: "SIGKILL",
     input: o.input ?? "",
-    env: {
-      PATH: process.env.PATH ?? "",
-      HOME: o.home ?? fx.home,
-      USERPROFILE: o.home ?? fx.home,
-      TMPDIR: process.env.TMPDIR ?? "",
-      GIT_AUTHOR_NAME: "t",
-      GIT_AUTHOR_EMAIL: "t@example.invalid",
-      GIT_COMMITTER_NAME: "t",
-      GIT_COMMITTER_EMAIL: "t@example.invalid",
-      ...(o.env ?? {}),
-    },
+    env: cliEnv(o.home ?? fx.home, o.env),
   })
   return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", out: (r.stdout ?? "") + (r.stderr ?? "") }
 }
