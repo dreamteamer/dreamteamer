@@ -245,14 +245,14 @@ test("cr-dt-011 key id rule: a key item is named its key in capitals, any other 
       item("KIT_HOME", "@acme/kit", { name: "h", kind: "path" }),
       item("kit_home", "@acme/kit", { name: "h", kind: "path" }),
     ]),
-    /env\/kit_home: .*differs from env\/KIT_HOME of @acme\/kit only in case/
+    /env\/kit_home: .*differs from env\/KIT_HOME only in case/
   )
   assert.match(
     said([
       item("ABC", "@acme/kit", { name: "a", kind: "path" }),
       item("abc", "@acme/kit", { name: "a", kind: "tool", tool: { name: "abc" } }),
     ]),
-    /env\/abc: .*differs from env\/ABC of @acme\/kit only in case/
+    /env\/abc: .*differs from env\/ABC only in case/
   )
   // across packages, the refusal is the install's: the incoming package to stay on, and its author
   const two = [pkg("@acme/kit"), pkg("@other/tool", { version: "2.0.0" })]
@@ -267,6 +267,17 @@ test("cr-dt-011 key id rule: a key item is named its key in capitals, any other 
   ).errors
   assert.match(
     e,
-    /env\/hofold: its id differs from env\/HOFOLD of @acme\/kit only in case — a case-folding disk holds one; nothing was changed; stay on the @other\/tool version installed before \(not 2\.0\.0\), and ask its author to rename its id/
+    /env\/hofold of @other\/tool: its id differs from env\/HOFOLD of @acme\/kit only in case — a case-folding disk holds one; nothing was changed; stay on the @other\/tool version installed before \(not 2\.0\.0\), and ask its author to rename its id/
   )
+  // whichever sorts first, the refusal is about the incoming declaration and names the package that held the id
+  const [f] = setupItemErrors(
+    [
+      item("hofold", "@other/tool", { name: "a", kind: "path" }),
+      item("HOFOLD", "@acme/kit", { name: "a", kind: "path" }),
+    ],
+    units,
+    two,
+    new Set(["@acme/kit"])
+  ).errors
+  assert.match(f, /^env\/hofold of @other\/tool: its id differs from env\/HOFOLD of @acme\/kit only in case/)
 })

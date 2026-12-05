@@ -150,10 +150,15 @@ export function setupItemErrors(
       say(`a ${f.kind} item is named a lowercase slug — only a key's item is named in capitals`)
     if (f.env !== undefined) say("env is never written in a source — the id is the key, and compile writes env from it")
     const twin = folded.get(i.id.toLowerCase())
-    if (twin && twin.id !== i.id)
-      say(
-        `its id differs from env/${twin.id} of ${twin.module} only in case — a case-folding disk holds one${twin.module === i.module ? "" : `; ${stayOn(twin.module, i.module, "rename its id")}`}`
+    if (twin && twin.id !== i.id && twin.module === i.module)
+      say(`its id differs from env/${twin.id} only in case — a case-folding disk holds one`)
+    else if (twin && twin.id !== i.id) {
+      // across packages the refusal is the install's (ESI D9): both packages, the incoming one to stay on
+      const [held, incoming] = incomingOf(twin.module, i.module) === i.module ? [twin, i] : [i, twin]
+      errors.push(
+        `env/${incoming.id} of ${incoming.module}: its id differs from env/${held.id} of ${held.module} only in case — a case-folding disk holds one; ${stayOn(held.module, incoming.module, "rename its id")}`
       )
+    }
     if (!twin) folded.set(i.id.toLowerCase(), i)
     if (f.kind === "permission") {
       if (f.performer !== undefined && f.performer !== "owner")
