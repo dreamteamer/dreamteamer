@@ -37,6 +37,7 @@ describe("dt add modules", () => {
       "command-bindings",
       "ui-views",
       "mixins",
+      "env-setup-items",
       "README.md",
     ])
     for (const kind of pkg.files.filter(f => f !== "README.md")) {

@@ -903,7 +903,8 @@ export function compile(ws: Workspace): 0 {
             contributedBy.add(source.name)
             continue
           }
-          addEntry(path.join(kind, name), srcPath)
+          // a setup item's id is `<module>/<name>`: two packages may each name an item `home`
+          addEntry(path.join(kind, ...(kind === "env-setup-items" ? [moduleId(source.name)] : []), name), srcPath)
           contributedBy.add(source.name)
           counts[kind]++
         } else {
