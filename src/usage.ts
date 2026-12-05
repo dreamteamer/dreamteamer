@@ -247,7 +247,9 @@ workspace verbs:
               network and machine ask y/n in a terminal or run under [--allow <kind>]…; an account
               step (sign-in, consent) runs only under [--authorize], in a terminal. [--verify] runs
               the unit's live check and writes its receipt. [--skip] records the skip in
-              package.json (dt setup <unit> clears it). [--json] the result as data.
+              package.json (dt setup <unit> clears it). [--item <name>]… only those setup items
+              and their same-unit dependencies; a permission item is the owner's act, printed, never
+              run. [--json] the result as data.
               Exit 0 done (pending and blocked steps printed) · 1 a unit's apply failed · 2 usage · 3 a required input missing
   status      workspace status: compiled runtime freshness, per-module channel/ref, staleness
   run         <module> [<script> [<arg>…]]   run a script a module declares (dreamteamer.scripts) by

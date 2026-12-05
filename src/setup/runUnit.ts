@@ -33,6 +33,8 @@ export async function runUnit(
     api = null,
     drop = [],
     written = new Map(),
+    only = null,
+    held = new Map(),
   }: {
     inputs?: SetupInputs
     allow?: Set<string>
@@ -44,6 +46,9 @@ export async function runUnit(
     api?: SetupContext["dt"]
     drop?: string[]
     written?: Map<string, { unit: string; value: unknown }>
+    /** `--item`: the actions that may run; every other is listed, never offered */
+    only?: Set<string> | null
+    held?: Map<string, string>
   } = {}
 ): Promise<UnitRun> {
   // the env is re-read after every applied action: a safe action's whole point is often to write the
@@ -129,9 +134,12 @@ export async function runUnit(
     for (const action of judge(planned.actions ?? [], expect)) {
       if (done.has(action.id)) continue
       if (action.state && action.state !== "ready") {
-        if (action.state !== "done")
-          pending.push(withReason(action, { why: action.state === "needs-input" ? "needs input" : action.state }))
+        if (action.state !== "done") pending.push(withReason(action, { why: whyOf(action.state) }))
         else done.add(action.id)
+        continue
+      }
+      if (only && !only.has(action.id)) {
+        pending.push(withReason(action, { why: held.get(action.id) ?? "not named by --item" }))
         continue
       }
       if (refused.has(action.id)) {
@@ -211,8 +219,8 @@ export async function runUnit(
     pending = judge(last.actions ?? [], expect)
       .filter(a => !done.has(a.id) && a.state !== "done")
       .map(a => {
-        if (a.state && a.state !== "ready")
-          return withReason(a, { why: a.state === "needs-input" ? "needs input" : a.state })
+        if (a.state && a.state !== "ready") return withReason(a, { why: whyOf(a.state) })
+        if (only && !only.has(a.id)) return withReason(a, { why: held.get(a.id) ?? "not named by --item" })
         if (a.kind === "verify" && !verify) return withReason(a, { why: "run with --verify" })
         if (a.runBy === "owner" || (a.effects ?? []).some(e => e.kind === "account"))
           return withReason(a, { why: "the owner's step: dt setup <unit> --authorize" })
@@ -225,3 +233,7 @@ export async function runUnit(
   }
   return { checks: safeInspect(unit, ctx), applied, pending, failed, needs }
 }
+
+/** A pending action's why, from its state: an owner entry (a permission item) is the owner's act, never a flag's. */
+const whyOf = (state: string): string =>
+  state === "needs-input" ? "needs input" : state === "owner" ? "the owner's act" : state

@@ -123,6 +123,7 @@ function withItems(ws: Workspace, u: DrivenUnit, items: Item[]): DrivenUnit {
   return {
     ...u,
     items,
+    itemStates: ctx => evaluated(ctx).items,
     declared: new Set([...u.declared, ...keyed.map(i => i.fields.env)]),
     inputs: [...u.inputs, ...inputs],
     inspect: ctx => {

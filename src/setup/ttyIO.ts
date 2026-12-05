@@ -27,9 +27,23 @@ const ttyPrompt =
 const ttyAsk =
   (rl: readline.Interface): SetupIO["ask"] =>
   async (action, kinds) => {
-    const effects = (action.effects ?? []).map(e => `${e.kind}: ${e.detail}`).join("\n    ")
+    // an item's download facts come first, above the preview of what the action does
+    const lines = [
+      ...(action.download ? [downloadLine(action.download)] : []),
+      ...(action.effects ?? []).map(e => `${e.kind}: ${e.detail}`),
+    ]
     const answer = (
-      await question(rl, `${action.title} — ${kinds.join(", ")}\n    ${effects}\n  run it? [y/N] `)
+      await question(rl, `${action.title} — ${kinds.join(", ")}\n    ${lines.join("\n    ")}\n  run it? [y/N] `)
     ).toLowerCase()
     return answer === "y" || answer === "yes"
   }
+
+/** An item's download block on one line: where from, how big, under which licence, pinned how. */
+export const downloadLine = (d: Record<string, unknown>): string =>
+  [
+    `download from ${d.source}`,
+    `size ${d.size}`,
+    `licence ${d.licence}`,
+    ...(d.revision !== undefined ? [`revision ${d.revision}`] : []),
+    ...(d.checksum !== undefined ? [`checksum ${d.checksum}`] : []),
+  ].join(" · ")
