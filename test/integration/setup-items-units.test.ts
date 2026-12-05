@@ -34,9 +34,9 @@ const run = (root: string, args: string[], env: Record<string, string> = {}, bin
   return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }
 }
 
-const writeItem = (dir: string, name: string, fields: Record<string, unknown>) => {
-  fs.mkdirSync(path.join(dir, "env-setup-items"), { recursive: true })
-  fs.writeFileSync(path.join(dir, "env-setup-items", `${name}.env-setup-item.yaml`), dump(fields))
+const writeItem = (dir: string, id: string, fields: Record<string, unknown>) => {
+  fs.mkdirSync(path.join(dir, "env-items"), { recursive: true })
+  fs.writeFileSync(path.join(dir, "env-items", `${id}.item.yaml`), dump(fields))
 }
 
 /** The SETUP section of `dt status` (the modules section above it lists the same names). */
@@ -88,7 +88,7 @@ const todaysShapes = () => {
 test("cr-dt-011 line 1: a module with no code and two items: one folded status line, a doctor row per item, setup writes .env", () => {
   const f = workspace({ compile: false })
   const kit = writeModule(f.root, "kit")
-  writeItem(kit, "kit-token", { name: "Kit token", kind: "env-var", env: "KIT_TOKEN", secret: true })
+  writeItem(kit, "KIT_TOKEN", { name: "Kit token", kind: "env-var", secret: true })
   writeItem(kit, "kit-cli", { name: "Kit CLI", kind: "tool", tool: { name: "kit-cli-synthetic-absent" } })
   assert.equal(run(f.root, ["compile"]).code, 0)
 
@@ -100,7 +100,7 @@ test("cr-dt-011 line 1: a module with no code and two items: one folded status l
   assert.equal(kitLines.length, 1, setupSection(s.stdout))
   assert.match(
     kitLines[0],
-    /^ {2}kit\s+configured\s+Kit CLI missing · Kit token missing\s+→ dt setup kit --item kit-cli$/
+    /^ {2}kit\s+configured\s+Kit token missing · Kit CLI missing\s+→ dt setup kit --item KIT_TOKEN --input KIT_TOKEN=<value>$/
   )
 
   const d = run(f.root, ["doctor"])
@@ -108,7 +108,7 @@ test("cr-dt-011 line 1: a module with no code and two items: one folded status l
   assert.equal(rows.length, 2, d.stdout)
   assert.match(
     rows.join("\n"),
-    /⚠ Kit token {2}KIT_TOKEN is unset — fix: dt setup kit --item kit-token --input KIT_TOKEN=<value>/
+    /⚠ Kit token {2}KIT_TOKEN is unset — fix: dt setup kit --item KIT_TOKEN --input KIT_TOKEN=<value>/
   )
   assert.match(
     rows.join("\n"),
@@ -136,7 +136,7 @@ test("cr-dt-011 line 8: with no items, the setup section is 0.56.0's byte for by
   const before = setupSection(run(f.root, ["status"]).stdout)
   assert.equal(before, fs.readFileSync(GOLDEN, "utf8"))
 
-  writeItem(path.join(f.root, "modules", "default"), "own-key", { name: "Own key", kind: "env-var", env: "OWN_KEY" })
+  writeItem(path.join(f.root, "modules", "default"), "OWN_KEY", { name: "Own key", kind: "env-var" })
   assert.equal(run(f.root, ["compile"]).code, 0)
   const after = setupSection(run(f.root, ["status"]).stdout).split("\n")
   const added = after.filter(l => !before.split("\n").includes(l))
@@ -148,8 +148,8 @@ test("cr-dt-011 line 8: with no items, the setup section is 0.56.0's byte for by
 test("cr-dt-011 line 10: two items in the workspace's own module: one folded status line, two doctor rows", () => {
   const f = workspace({ compile: false })
   const own = path.join(f.root, "modules", "default")
-  writeItem(own, "own-key", { name: "Own key", kind: "env-var", env: "OWN_KEY" })
-  writeItem(own, "own-dir", { name: "Own folder", kind: "path", env: "OWN_DIR" })
+  writeItem(own, "OWN_KEY", { name: "Own key", kind: "env-var" })
+  writeItem(own, "OWN_DIR", { name: "Own folder", kind: "path" })
   assert.equal(run(f.root, ["compile"]).code, 0)
   const env = { OWN_DIR: f.root }
   const s = setupSection(run(f.root, ["status"], env).stdout)
@@ -175,8 +175,8 @@ test("cr-dt-011 A6: a no-unit package named like another package's unit is refus
   const before = treeHash(f.root)
 
   // a package with items and no unit would synthesize the unit "probe": the probe package's unit
-  const other = install(f.root, "@other/probe", { files: ["env-setup-items"], dreamteamer: {} })
-  writeItem(other, "other-key", { name: "Other key", kind: "env-var", env: "OTHER_KEY" })
+  const other = install(f.root, "@other/probe", { files: ["env-items"], dreamteamer: {} })
+  writeItem(other, "OTHER_KEY", { name: "Other key", kind: "env-var" })
   const c = run(f.root, ["compile"])
   assert.notEqual(c.code, 0)
   assert.match(
@@ -188,8 +188,8 @@ test("cr-dt-011 A6: a no-unit package named like another package's unit is refus
   assert.equal(treeHash(f.root), before, "a refused compile wrote nothing")
 
   // the same package, its items naming their own unit: each `dt setup` runs its own
-  const named = install(f.root, "@other/probe", { files: ["env-setup-items"], dreamteamer: {} })
-  writeItem(named, "other-key", { name: "Other key", kind: "env-var", env: "OTHER_KEY", unit: "other-probe" })
+  const named = install(f.root, "@other/probe", { files: ["env-items"], dreamteamer: {} })
+  writeItem(named, "OTHER_KEY", { name: "Other key", kind: "env-var", unit: "other-probe" })
   assert.equal(run(f.root, ["compile"]).code, 0)
   const r = run(f.root, ["setup", "other-probe", "--input", "OTHER_KEY=synthetic"])
   assert.equal(r.code, 0, r.stderr + r.stdout)
@@ -203,7 +203,7 @@ test("cr-dt-011 A6: a no-unit package named like another package's unit is refus
 test("cr-dt-011 shared key: one key two packages' items need is one doctor row naming both modules", () => {
   const f = workspace({ compile: false })
   for (const m of ["kit", "tool"])
-    writeItem(writeModule(f.root, m), "shared-key", { name: "Shared key", kind: "env-var", env: "SHARED_KEY" })
+    writeItem(writeModule(f.root, m), "SHARED_KEY", { name: "Shared key", kind: "env-var" })
   assert.equal(run(f.root, ["compile"]).code, 0)
   const d = run(f.root, ["doctor"]).stdout
   assert.equal(d.match(/Shared key/g)?.length, 1, d)
@@ -212,16 +212,14 @@ test("cr-dt-011 shared key: one key two packages' items need is one doctor row n
 
 test("cr-dt-011 cr1 doctor shared heading: a key two modules' items share is one row naming both, and neither heading reads READY while it is unset", () => {
   const f = workspace({ compile: false })
-  writeItem(writeModule(f.root, "kit"), "shared-key", {
+  writeItem(writeModule(f.root, "kit"), "SHARED_KEY", {
     name: "Shared key",
     kind: "env-var",
-    env: "SHARED_KEY",
     needed: "required",
   })
-  writeItem(writeModule(f.root, "tool"), "shared-key", {
+  writeItem(writeModule(f.root, "tool"), "SHARED_KEY", {
     name: "Shared key",
     kind: "env-var",
-    env: "SHARED_KEY",
     needed: "optional",
   })
   assert.equal(run(f.root, ["compile"]).code, 0)
@@ -243,16 +241,16 @@ test("cr-dt-011 cr1 doctor shared heading: a key two modules' items share is one
 test("cr-dt-011 cr1 mixed unit: in a package with no unit, items naming the unit in part all join that one unit with a state", () => {
   const f = workspace({ compile: false })
   const mix = writeModule(f.root, "mixkit")
-  writeItem(mix, "alpha", { name: "Alpha key", kind: "env-var", env: "MIX_ALPHA" })
-  writeItem(mix, "beta", { name: "Beta key", kind: "env-var", env: "MIX_BETA", unit: "mixunit" })
+  writeItem(mix, "MIX_ALPHA", { name: "Alpha key", kind: "env-var" })
+  writeItem(mix, "MIX_BETA", { name: "Beta key", kind: "env-var", unit: "mixunit" })
   const c = run(f.root, ["compile"])
   assert.equal(c.code, 0, c.stderr + c.stdout)
 
-  const listed = JSON.parse(run(f.root, ["list", "env-setup-items", "--json"]).stdout)
-  for (const id of ["mixkit/alpha", "mixkit/beta"]) {
+  const listed = JSON.parse(run(f.root, ["list", "env", "--json"]).stdout)
+  for (const id of ["MIX_ALPHA", "MIX_BETA"]) {
     const x = listed.find(i => i.id === id)
     assert.ok(x, `${id} is listed`)
-    assert.equal(x.module, "mixkit", `${id} has its module`)
+    assert.deepEqual(x.modules, ["mixkit"], `${id} has its module`)
     assert.equal(x.state, "missing", `${id} reads a state`)
     assert.match(x.next, /^dt setup mixunit --item /, `${id} is set up through the one unit`)
   }
@@ -271,15 +269,15 @@ test("cr-dt-011 cr1 mixed unit: in a package with no unit, items naming the unit
 
 test("cr-dt-011 cr1 collision incoming: two item-only packages on one synthesized id: the refusal names the incoming package to stay off and to fix", () => {
   const f = workspace({ compile: false })
-  const kit = install(f.root, "twokit", { files: ["env-setup-items"], dreamteamer: {} })
-  writeItem(kit, "one", { name: "One", kind: "env-var", env: "TWO_ONE" })
+  const kit = install(f.root, "twokit", { files: ["env-items"], dreamteamer: {} })
+  writeItem(kit, "TWO_ONE", { name: "One", kind: "env-var" })
   assert.equal(run(f.root, ["compile"]).code, 0)
   git(f.root, ["add", "-A"])
   git(f.root, ["commit", "-qm", "fixture: twokit compiled"])
 
   // the incoming package sorts first, so it claims "twokit" before the package already installed does
-  const other = install(f.root, "@other/twokit", { version: "2.3.0", files: ["env-setup-items"], dreamteamer: {} })
-  writeItem(other, "two", { name: "Two", kind: "env-var", env: "TWO_TWO" })
+  const other = install(f.root, "@other/twokit", { version: "2.3.0", files: ["env-items"], dreamteamer: {} })
+  writeItem(other, "TWO_TWO", { name: "Two", kind: "env-var" })
   const c = run(f.root, ["compile"])
   assert.notEqual(c.code, 0)
   const said = c.stderr + c.stdout

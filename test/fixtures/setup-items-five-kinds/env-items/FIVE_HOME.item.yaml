@@ -1,5 +1,4 @@
 name: Five home
 description: Where the five unit keeps its model and marker
 kind: path
-env: FIVE_HOME
 input: path

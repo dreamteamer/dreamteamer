@@ -1,4 +1,4 @@
 command: commands/setup/status
-collection: collections/env-setup-items
+collection: collections/env
 scope: collection
 description: one line per setup unit, with its next step

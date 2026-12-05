@@ -8,20 +8,19 @@ import path from "node:path"
 import { workspace, writeModule, compileQuietly, compileError, readFile } from "../helpers/ws.ts"
 import { dump } from "../../src/lib/yaml.ts"
 
-const writeItem = (root: string, module: string, name: string, fields: Record<string, unknown>) => {
-  const dir = path.join(root, "modules", module, "env-setup-items")
+const writeItem = (root: string, module: string, id: string, fields: Record<string, unknown>) => {
+  const dir = path.join(root, "modules", module, "env-items")
   fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(path.join(dir, `${name}.env-setup-item.yaml`), dump(fields))
+  fs.writeFileSync(path.join(dir, `${id}.item.yaml`), dump(fields))
 }
 
 test("cr-dt-011 item key declared env: a key declared only in an item reaches .env.example and the missing-key warning", () => {
   const f = workspace({ compile: false })
   writeModule(f.root, "kit")
-  writeItem(f.root, "kit", "kit-home", {
+  writeItem(f.root, "kit", "KIT_HOME", {
     name: "Kit home",
     description: "Where the kit keeps its cache",
     kind: "path",
-    env: "KIT_HOME",
   })
   fs.writeFileSync(path.join(f.root, ".env"), "OTHER=1\n")
   const out = compileQuietly(f.ws)
@@ -30,7 +29,7 @@ test("cr-dt-011 item key declared env: a key declared only in an item reaches .e
     out.warnings.some(w => /module kit declares env key KIT_HOME .*missing from \.env/.test(w)),
     out.warnings.join("\n")
   )
-  assert.ok(fs.existsSync(path.join(f.root, ".dreamteamer", "env-setup-items", "kit", "kit-home.env-setup-item.yaml")))
+  assert.ok(fs.existsSync(path.join(f.root, ".dreamteamer", "env-items", "KIT_HOME.item.yaml")))
 })
 
 test("cr-dt-011 shared key: reference: true keeps the key a requested var, so ${env:KEY} still renders", () => {
@@ -44,8 +43,7 @@ test("cr-dt-011 shared key: reference: true keeps the key a requested var, so ${
     },
   })
   writeModule(f.root, "tool")
-  for (const m of ["kit", "tool"])
-    writeItem(f.root, m, "shared-home", { name: "home", kind: "path", env: "SHARED_HOME", reference: true })
+  for (const m of ["kit", "tool"]) writeItem(f.root, m, "SHARED_HOME", { name: "home", kind: "path", reference: true })
   fs.writeFileSync(path.join(f.root, ".env"), `SHARED_HOME=${path.join(f.root, "shared")}\n`)
   // a requested var, not a declared env key: the workspace is asked to allow it
   const asked = compileQuietly(f.ws).warnings
@@ -60,33 +58,31 @@ test("cr-dt-011 shared key: reference: true keeps the key a requested var, so ${
   assert.ok(!out.warnings.some(w => /SHARED_HOME/.test(w)), out.warnings.join("\n"))
   const compiled = fs.readFileSync(path.join(f.root, ".dreamteamer", "collections", "kitnotes.collection.yaml"), "utf8")
   assert.match(compiled, /shared\/kitnotes/, "the env-pointed storage path rendered")
-  // disagreeing on a default is refused at compile, naming both items
-  writeItem(f.root, "tool", "shared-home", {
+  // disagreeing on a default is refused at compile, naming both declarations
+  writeItem(f.root, "tool", "SHARED_HOME", {
     name: "home",
     kind: "path",
-    env: "SHARED_HOME",
     reference: true,
     default: "~/x",
   })
   assert.match(
     compileError(f.ws),
-    /env-setup-items\/tool\/shared-home: SHARED_HOME is declared again by env-setup-items\/kit\/shared-home/
+    /env\/SHARED_HOME: default differs between modules\/kit\/env-items\/SHARED_HOME\.item\.yaml \(kit\) and modules\/tool\/env-items\/SHARED_HOME\.item\.yaml \(tool\)/
   )
 })
 
 test("cr-dt-011 cr1 optional sharer: compile warns missing from .env for a key any item requires or an optional item leaves without a default", () => {
   const f = workspace({ compile: false })
   for (const m of ["kit", "tool", "quiet", "bare"]) writeModule(f.root, m)
-  writeItem(f.root, "kit", "shared-key", { name: "Shared", kind: "env-var", env: "SHARED_KEY", needed: "required" })
-  writeItem(f.root, "tool", "shared-key", { name: "Shared", kind: "env-var", env: "SHARED_KEY", needed: "optional" })
-  writeItem(f.root, "quiet", "lang", {
+  writeItem(f.root, "kit", "SHARED_KEY", { name: "Shared", kind: "env-var", needed: "required" })
+  writeItem(f.root, "tool", "SHARED_KEY", { name: "Shared", kind: "env-var", needed: "optional" })
+  writeItem(f.root, "quiet", "QUIET_LANG", {
     name: "Language",
     kind: "env-var",
-    env: "QUIET_LANG",
     needed: "optional",
     default: "auto",
   })
-  writeItem(f.root, "bare", "extra", { name: "Extra", kind: "env-var", env: "BARE_EXTRA", needed: "optional" })
+  writeItem(f.root, "bare", "BARE_EXTRA", { name: "Extra", kind: "env-var", needed: "optional" })
   fs.writeFileSync(path.join(f.root, ".env"), "OTHER=1\n")
   const warned = compileQuietly(f.ws).warnings.join("\n")
   assert.match(warned, /module kit declares env key SHARED_KEY .*missing from \.env/, warned)

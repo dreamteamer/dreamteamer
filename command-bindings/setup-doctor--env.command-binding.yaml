@@ -1,4 +1,4 @@
 command: commands/setup/doctor
-collection: collections/env-setup-items
+collection: collections/env
 scope: collection
 description: what works on this machine, one row per check and item

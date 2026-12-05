@@ -358,6 +358,7 @@ export function compile(ws: Workspace): 0 {
   const moduleFloors = new Map<string, Record<string, string>>() // module name -> npm `peerDependencies` — a version floor on a sibling module
   const modulePresets = new Map<string, Record<string, string>>() // module preset name -> { member name: exact version } (CR-dt-008)
   const items: ItemSource[] = [] // every package's setup items, as authored
+  const builtItems = new Map<string, Record<string, unknown>>() // id -> the record compile builds from every declaration
   const itemPackages: ItemPackage[] = [] // every package's name, short id, version and manifest keys
   // per key: true while every item declaring it is optional with a default — only then never "missing from .env"
   const quietKeys = new Map<string, boolean>()
@@ -546,22 +547,18 @@ export function compile(ws: Workspace): 0 {
       env: keysOf("env"),
       vars: keysOf("vars"),
     })
-    const itemDir = kindDir(source.root, "env-setup-items")
+    // the folder's old name ships nothing under this engine: refused by name, never compiled as nothing
+    for (const old of [path.join(source.root, "env-setup-items"), path.join(source.root, "system", "env-setup-items")])
+      if (fs.existsSync(old))
+        fail(
+          `module "${source.name}": ${rel(old)}/ is the old name of its setup items' folder — move each item to env-items/<id>.item.yaml (a key's id is the key in capitals, FILES_FOLDER; anything else a lowercase slug), drop its env field, and list env-items in the package's files`
+        )
+    const itemDir = kindDir(source.root, "env-items")
     for (const name of fs.existsSync(itemDir) ? fs.readdirSync(itemDir).sort() : []) {
       if (name.startsWith(".")) continue
-      const fields = loadSource(fs.readFileSync(path.join(itemDir, name), "utf8"), rel(path.join(itemDir, name))) ?? {}
-      items.push({
-        id: `${moduleId(source.name)}/${name.replace(/\.env-setup-item\.yaml$/, "")}`,
-        module: source.name,
-        fields,
-      })
-      const k = fields.env
-      if (typeof k !== "string" || (fields.kind !== "env-var" && fields.kind !== "path")) continue
-      const sink = fields.reference && source.root !== root ? requestedVars : declaredEnv
-      if (!sink.has(k)) sink.set(k, [])
-      sink.get(k).push(source.name)
-      quietKeys.set(k, (quietKeys.get(k) ?? true) && fields.needed === "optional" && fields.default !== undefined)
-      if (fields.description && !envMeta.has(k)) envMeta.set(k, { description: String(fields.description) })
+      const file = rel(path.join(itemDir, name))
+      const fields = loadSource(fs.readFileSync(path.join(itemDir, name), "utf8"), file) ?? {}
+      items.push({ id: name.replace(/\.item\.yaml$/, ""), module: source.name, file, fields })
     }
     // Gathered here because mpkg is already parsed; refused below, next to the workspace's own
     // declaration. The classic layout pushes the ROOT itself as an inline source, whose
@@ -576,9 +573,22 @@ export function compile(ws: Workspace): 0 {
     const units = extensions.flatMap(e => (e.setup ?? []).map(u => ({ id: u.id, module: e.name, inputs: u.inputs })))
     // the packages the last compile held: on a claim, the one it did not hold is the incoming one
     const before = prevManifest?.modules ? new Set(prevManifest.modules.map(m => m.name)) : null
-    const { errors, warnings } = setupItemErrors(items, units, itemPackages, before)
-    for (const w of warnings) console.warn(`⚠ ${w}`)
-    if (errors.length) fail(errors.join("\n"))
+    const built = setupItemErrors(items, units, itemPackages, before)
+    for (const w of built.warnings) console.warn(`⚠ ${w}`)
+    if (built.errors.length) fail(built.errors.join("\n"))
+    // a key item's key joins the declared env — or, set `reference: true` by every module that declares it,
+    // the requested vars — before .env is read; its description is the key's `.env.example` line
+    const rootName = sources.find(s => s.root === root)?.name
+    for (const [id, r] of built.records) {
+      builtItems.set(id, r)
+      const k = r.env as string | undefined
+      if (!k) continue
+      const mods = r.modules as string[]
+      const sink = r.reference && !mods.includes(rootName) ? requestedVars : declaredEnv
+      sink.set(k, [...(sink.get(k) ?? []), ...mods])
+      quietKeys.set(k, r.needed === "optional" && r.default !== undefined)
+      if (r.description && !envMeta.has(k)) envMeta.set(k, { description: String(r.description) })
+    }
   }
   // `dreamteamer.vars` is the WORKSPACE's own declaration (root package.json, not a module's): the
   // keys a `${env:NAME}` template is allowed to name. Same missing-key question as
@@ -944,8 +954,8 @@ export function compile(ws: Workspace): 0 {
             contributedBy.add(source.name)
             continue
           }
-          // a setup item's id is `<module>/<name>`: two packages may each name an item `home`
-          addEntry(path.join(kind, ...(kind === "env-setup-items" ? [moduleId(source.name)] : []), name), srcPath)
+          // a setup item is staged below as the record built from every declaration of its id
+          if (kind !== "env-items") addEntry(path.join(kind, name), srcPath)
           contributedBy.add(source.name)
           counts[kind]++
         } else {
@@ -960,6 +970,19 @@ export function compile(ws: Workspace): 0 {
       }
     }
   }
+
+  // setup items: one built record per id (cr-dt-011, ESI D16-D18), its sources every declaration of it in
+  // module order — so staleness reads each file, and `dt set` finds the first
+  for (const [id, r] of builtItems) {
+    const decls = items
+      .filter(i => i.id === id)
+      .sort((a, b) => (r.modules as string[]).indexOf(a.module) - (r.modules as string[]).indexOf(b.module))
+    entries.set(`env-items/${id}.item.yaml`, {
+      sources: decls.map(i => ({ path: i.file, hash: sha256(fs.readFileSync(path.join(root, i.file))) })),
+      bytes: Buffer.from(dump(r)),
+    })
+  }
+  if (builtItems.size) counts["env-items"] = builtItems.size
 
   // ui-view overlays: a same-id view carrying `overlay: true` MERGES onto the shipped one
   // The way a collection overlay refines a descriptor it does not own, so a workspace changes a

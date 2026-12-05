@@ -1,4 +1,4 @@
-// `dt setup <unit> --item <name>` (cr-dt-011, ESI D9): only the named items' actions and their same-unit
+// `dt setup <unit> --item <id>` (cr-dt-011, ESI D9): only the named items' actions and their same-unit
 // dependencies run, each with its own consent; the unit's other actions are listed, never offered; a
 // dependency in another unit is reported with its state and command and nothing of it runs. A cache
 // item's download facts are printed above its action's preview; a permission item is the owner's act,
@@ -102,17 +102,17 @@ test("cr-dt-011 item only: --item runs the named item's action and its same-unit
   ])
   assert.equal(r.code, 0, r.stderr + r.stdout)
   assert.deepEqual(applied(f.root), ["fetch-model"], "only the named item's action reached apply; tune never did")
-  assert.match(r.stdout, /✔ item:five-home — wrote \.env \(FIVE_HOME\)/, "its same-unit dependency ran first")
+  assert.match(r.stdout, /✔ item:FIVE_HOME — wrote \.env \(FIVE_HOME\)/, "its same-unit dependency ran first")
   assert.match(r.stdout, /✔ fetch-model/)
   assert.match(r.stdout, /… tune \(not named by --item\)/)
-  assert.match(r.stdout, /… item:five-key \(needs input\)/, "another item's key is listed, never asked for")
+  assert.match(r.stdout, /… item:FIVE_KEY \(needs input\)/, "another item's key is listed, never asked for")
   assert.doesNotMatch(readFile(f.root, ".env") ?? "", /FIVE_KEY/)
   // an item the unit does not have is a usage error naming its items
   const bad = run(f.root, ["setup", "five", "--item", "nope"])
   assert.equal(bad.code, 2)
   assert.match(
     bad.stderr,
-    /unit five has no item nope — its items: five-access, five-home, five-key, five-model, five-tool/
+    /unit five has no item nope — its items: FIVE_HOME, FIVE_KEY, five-access, five-model, five-tool/
   )
   assert.equal(run(f.root, ["setup", "--item", "five-model"]).code, 2, "--item takes one unit")
 })
@@ -151,22 +151,17 @@ test("cr-dt-011 cr1 item equals: --item=<name> runs exactly what --item <name> r
 test("cr-dt-011 cross unit: a dependency in another unit is reported with its state and command; nothing of it runs and the item waits", () => {
   const f = fiveKinds()
   const other = writeModule(f.root, "other")
-  fs.mkdirSync(path.join(other, "env-setup-items"))
+  fs.mkdirSync(path.join(other, "env-items"))
   fs.writeFileSync(
-    path.join(other, "env-setup-items", "other-key.env-setup-item.yaml"),
-    dump({
-      name: "Other key",
-      kind: "env-var",
-      env: "OTHER_KEY",
-      depends_on: ["env-setup-items/five-kinds/five-key"],
-    })
+    path.join(other, "env-items", "OTHER_KEY.item.yaml"),
+    dump({ name: "Other key", kind: "env-var", depends_on: ["env/FIVE_KEY"] })
   )
   assert.equal(run(f.root, ["compile"]).code, 0)
   const r = run(f.root, [
     "setup",
     "other",
     "--item",
-    "other-key",
+    "OTHER_KEY",
     "--input",
     "OTHER_KEY=synthetic",
     "--allow",
@@ -175,17 +170,17 @@ test("cr-dt-011 cross unit: a dependency in another unit is reported with its st
   assert.equal(r.code, 0, r.stderr + r.stdout)
   assert.match(
     r.stdout,
-    /⧗ other\/other-key waits on env-setup-items\/five-kinds\/five-key, missing there — \/setup:run env-setup-items\/five-kinds\/five-key \(dt setup five --item five-key\)/
+    /⧗ OTHER_KEY waits on env\/FIVE_KEY, missing there — \/setup:run env\/FIVE_KEY \(dt setup five --item FIVE_KEY\)/
   )
-  assert.match(r.stdout, /… item:other-key \(waits on env-setup-items\/five-kinds\/five-key \(missing\)\)/)
+  assert.match(r.stdout, /… item:OTHER_KEY \(waits on env\/FIVE_KEY \(missing\)\)/)
   assert.deepEqual(applied(f.root), [], "nothing of the five unit ran")
   assert.doesNotMatch(readFile(f.root, ".env") ?? "", /FIVE_KEY|OTHER_KEY/, "neither key was written")
   // once the dependency reads ready, the item runs
-  const ok = run(f.root, ["setup", "other", "--item", "other-key", "--input", "OTHER_KEY=synthetic"], {
+  const ok = run(f.root, ["setup", "other", "--item", "OTHER_KEY", "--input", "OTHER_KEY=synthetic"], {
     FIVE_KEY: "set",
   })
   assert.equal(ok.code, 0, ok.stderr + ok.stdout)
-  assert.match(ok.stdout, /✔ item:other-key — wrote \.env \(OTHER_KEY\)/)
+  assert.match(ok.stdout, /✔ item:OTHER_KEY — wrote \.env \(OTHER_KEY\)/)
 })
 
 test("cr-dt-011 line 6: in a terminal with every --allow and --authorize, a permission item prints its instruction and nothing runs for it", () => {

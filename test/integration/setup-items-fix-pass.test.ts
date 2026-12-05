@@ -64,9 +64,9 @@ const setupStatusOf = (root: string, env: Record<string, string> = {}) => {
   return { out: JSON.parse(r.stdout), text: r.stdout, ms: Date.now() - t }
 }
 
-const writeItem = (dir: string, name: string, fields: Record<string, unknown>) => {
-  fs.mkdirSync(path.join(dir, "env-setup-items"), { recursive: true })
-  fs.writeFileSync(path.join(dir, "env-setup-items", `${name}.env-setup-item.yaml`), dump(fields))
+const writeItem = (dir: string, id: string, fields: Record<string, unknown>) => {
+  fs.mkdirSync(path.join(dir, "env-items"), { recursive: true })
+  fs.writeFileSync(path.join(dir, "env-items", `${id}.item.yaml`), dump(fields))
 }
 
 /** A synthetic extension package in node_modules, declared in the workspace's dependencies. */
@@ -80,7 +80,7 @@ const install = (root: string, name: string, entry: string): string => {
       version: "1.0.0",
       type: "module",
       dreamteamer: { extension: "./entry.js" },
-      files: ["entry.js", "env-setup-items"],
+      files: ["entry.js", "env-items"],
     })
   )
   fs.writeFileSync(path.join(dir, "entry.js"), entry)
@@ -109,12 +109,12 @@ const block = (out: string, name: string): string => {
   return [lines[at], ...rest.slice(0, end === -1 ? rest.length : end)].join("\n")
 }
 const listed = (root: string, env: Record<string, string> = {}) => {
-  const r = run(root, ["list", "env-setup-items", "--json"], env)
+  const r = run(root, ["list", "env", "--json"], env)
   assert.equal(r.code, 0, r.stderr)
-  return { by: Object.fromEntries(JSON.parse(r.stdout).map(x => [x.id.split("/").pop(), x])), ms: r.ms }
+  return { by: Object.fromEntries(JSON.parse(r.stdout).map(x => [x.id, x])), ms: r.ms }
 }
 const setupRun = (root: string, id: string, env: Record<string, string> = {}) => {
-  const r = run(root, ["next", `env-setup-items/${id}`, "--json"], env)
+  const r = run(root, ["next", `env/${id}`, "--json"], env)
   assert.equal(r.code, 0, r.stderr)
   return { cmd: JSON.parse(r.stdout).commands.find(c => c.name === "setup/run"), ms: r.ms }
 }
@@ -156,11 +156,11 @@ export default () => ({ setup: [unit("ts1-hangs", hangs), unit("ts1-ok", ok)] })
   const s = setupStatusOf(root, { TS1_INSPECT_LOG: log("setupStatus") })
   assert.ok(s.ms < BOUND, `setupStatus took ${s.ms} ms`)
   assert.equal(startsIn("setupStatus"), 1, "setupStatus waits on the hung unit once, not once per reader")
-  const item = s.out.items.find(i => i.id.endsWith("/hangs-item"))
+  const item = s.out.items.find(i => i.id === "hangs-item")
   assert.equal(item.state, "no-evidence", JSON.stringify(item))
   assert.match(item.detail, /unit ts1-hangs did not answer/)
   assert.notEqual(s.out.lines.find(x => x.unit === "ts1-hangs").state, "ready")
-  assert.equal(s.out.items.find(i => i.id.endsWith("/ok-item")).state, "ready")
+  assert.equal(s.out.items.find(i => i.id === "ok-item").state, "ready")
 
   const st = run(root, ["status"], { TS1_INSPECT_LOG: log("status") })
   assert.ok(st.ms < BOUND, `dt status took ${st.ms} ms`)
@@ -174,7 +174,7 @@ export default () => ({ setup: [unit("ts1-hangs", hangs), unit("ts1-ok", ok)] })
   assert.doesNotMatch(d.stdout, /late/, "the late answer is never read")
   assert.match(block(d.stdout, "ts1-ok"), /^ts1-ok — READY/)
 
-  const n = setupRun(root, "ts1-slow/hangs-item", { TS1_INSPECT_LOG: log("next") })
+  const n = setupRun(root, "hangs-item", { TS1_INSPECT_LOG: log("next") })
   assert.ok(n.ms < BOUND, `dt next took ${n.ms} ms`)
   assert.deepEqual(n.cmd.done, [], "/setup:run is not done on an item whose unit did not answer")
   for (const verb of ["status", "doctor", "next"]) assert.equal(startsIn(verb), 1, `${verb}: one inspect`)
@@ -200,7 +200,7 @@ export default () => ({ setup: [{ id: "ts1-dup", version: 1, inputs: [], inspect
   assert.equal(l.state, "blocked", JSON.stringify(l))
   assert.equal(l.detail, "second")
   const s = setupStatusOf(root)
-  assert.equal(s.out.items.find(i => i.id.endsWith("/dup-item")).state, "blocked")
+  assert.equal(s.out.items.find(i => i.id === "dup-item").state, "blocked")
   const line = s.out.lines.find(x => x.unit === "ts1-dup")
   assert.equal(line.state, "blocked")
   assert.deepEqual(
@@ -208,9 +208,9 @@ export default () => ({ setup: [{ id: "ts1-dup", version: 1, inputs: [], inspect
     ["blocked"],
     "one check id, one row"
   )
-  const n = setupRun(root, "ts1-twice/dup-item").cmd
+  const n = setupRun(root, "dup-item").cmd
   assert.deepEqual(n.done, [], "never done, as on a ready item")
-  assert.deepEqual(n.eligible, ["ts1-twice/dup-item"])
+  assert.deepEqual(n.eligible, ["dup-item"])
   assert.match(setupLine(run(root, ["status"]).stdout, "ts1-dup"), /blocked\s+dup — second/)
   const d = block(run(root, ["doctor"]).stdout, "ts1-dup")
   assert.match(d, /^ts1-dup — UNAVAILABLE/, d)
@@ -223,10 +223,9 @@ export default () => ({ setup: [{ id: "ts1-dup", version: 1, inputs: [], inspect
 
 test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no refusal, whether it names nothing, a folder or an open file", () => {
   const root = tmpWorkspace()
-  writeItem(path.join(root, "modules", "default"), "ts1-token", {
+  writeItem(path.join(root, "modules", "default"), "TS1_TOKEN", {
     name: "Synthetic token",
     kind: "env-var",
-    env: "TS1_TOKEN",
     input: "secret-path",
     secret: true,
   })
@@ -239,8 +238,8 @@ test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no 
       ["status", "--json"],
       ["doctor"],
       ["doctor", "--json"],
-      ["list", "env-setup-items", "--json"],
-      ["get", "env-setup-items/default/ts1-token", "--json"],
+      ["list", "env", "--json"],
+      ["get", "env/TS1_TOKEN", "--json"],
     ]) {
       const r = run(root, args, env)
       outs.push([`dt ${args.join(" ")}`, r.stdout + r.stderr])
@@ -271,7 +270,7 @@ test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no 
 
   // the value given on the command line is refused without being echoed, and nothing is written
   for (const args of [
-    ["setup", "default", "--item", "ts1-token", "--input", `TS1_TOKEN=${SENTINEL}`],
+    ["setup", "default", "--item", "TS1_TOKEN", "--input", `TS1_TOKEN=${SENTINEL}`],
     ["setup", "default", "--input", `TS1_TOKEN=${SENTINEL}`, "--json"],
   ]) {
     const r = run(root, args)
@@ -284,16 +283,16 @@ test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no 
 
 test("cr-dt-011 ts1 item unit: --item naming another unit's item applies nothing and names the unit it belongs to, with its command", () => {
   const root = tmpWorkspace()
-  writeItem(writeModule(root, "ts1-alpha"), "alpha-key", { name: "Alpha key", kind: "env-var", env: "TS1_ALPHA" })
-  writeItem(writeModule(root, "ts1-beta"), "beta-key", { name: "Beta key", kind: "env-var", env: "TS1_BETA" })
+  writeItem(writeModule(root, "ts1-alpha"), "TS1_ALPHA", { name: "Alpha key", kind: "env-var" })
+  writeItem(writeModule(root, "ts1-beta"), "TS1_BETA", { name: "Beta key", kind: "env-var" })
   compiled(root)
-  const r = run(root, ["setup", "ts1-alpha", "--item", "beta-key", "--input", "TS1_BETA=synthetic"])
+  const r = run(root, ["setup", "ts1-alpha", "--item", "TS1_BETA", "--input", "TS1_BETA=synthetic"])
   assert.equal(r.code, 2, r.stdout + r.stderr)
-  assert.match(r.stderr, /unit ts1-alpha has no item beta-key — its items: alpha-key/)
-  assert.match(r.stderr, /beta-key is an item of unit ts1-beta: dt setup ts1-beta --item beta-key/)
+  assert.match(r.stderr, /unit ts1-alpha has no item TS1_BETA — its items: TS1_ALPHA/)
+  assert.match(r.stderr, /TS1_BETA is an item of unit ts1-beta: dt setup ts1-beta --item TS1_BETA/)
   assert.equal(readFile(root, ".env") ?? "", "", "nothing was applied")
   // a name no unit has keeps the plain refusal
   const none = run(root, ["setup", "ts1-alpha", "--item", "nope"])
   assert.equal(none.code, 2)
-  assert.match(none.stderr, /unit ts1-alpha has no item nope — its items: alpha-key\n?$/)
+  assert.match(none.stderr, /unit ts1-alpha has no item nope — its items: TS1_ALPHA\n?$/)
 })

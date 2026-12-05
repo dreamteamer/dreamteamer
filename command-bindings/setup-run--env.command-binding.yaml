@@ -1,5 +1,5 @@
 command: commands/setup/run
-collection: collections/env-setup-items
+collection: collections/env
 scope: record
 description: set up this item on this machine
 available_when:

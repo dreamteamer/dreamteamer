@@ -115,11 +115,11 @@ holds — nothing else was committed).
 
 ## setup items — one requirement, one record
 
-A module lists what it needs from the machine as `env-setup-items` records: a key (`env-var`), a
+A module lists what it needs from the machine as `env` records: a key (`env-var`), a
 folder or file a key names (`path`), an executable (`tool`), bytes fetched or built (`cache`), an
 operating-system grant to one program (`permission`). Each folds into its unit's `dt status` line and
-is its own `dt doctor` row. `dt list env-setup-items` shows each with its `state` on THIS machine —
-computed by that read, never stored, so a clone reads its own machine:
+is its own `dt doctor` row. `dt list env` shows each with its `state` on THIS machine — computed by
+that read, never stored, so a clone reads its own machine — and the `modules` that need it:
 
 | state | means |
 |---|---|
@@ -128,8 +128,8 @@ computed by that read, never stored, so a clone reads its own machine:
 | **declared** | nothing checks it here; say so, never call it done |
 | **not-needed-here** | its `os` or `arch` excludes this machine |
 
-- `/setup:run env-setup-items/<id>` — or `dt next env-setup-items/<id>` — runs what the item's `next`
-  says: `dt setup <unit> --item <name> [--input <KEY>=<value>]`. Only that item and the items of its
+- `/setup:run env/<id>` — or `dt next env/<id>` — runs what the item's `next` says:
+  `dt setup <unit> --item <id> [--input <KEY>=<value>]`. Only that item and the items of its
   unit it depends on run, each with its own consent; the unit's other steps are listed, not offered. A
   dependency in another unit is printed with its state and its own command; set it up first.
 - A `cache` item prints its download facts — source, size, licence, revision or checksum — above the
@@ -150,10 +150,12 @@ file the engine writes for a unit; `apply` performs every other previewed action
 preview. A verify action writes a dated receipt the next inspect reads. The engine
 never learns the module's name; `dt status` and `dt doctor` render whatever the unit reports.
 
-A package with no code ships its requirements as items alone: `env-setup-items/<name>.env-setup-item.yaml`,
-compiled to `<module>/<name>`. The engine probes an item's key, path or tool itself; `check:` names
-the unit check that is its evidence instead, and `action:` the unit action that sets it up (`dt get
-collections/env-setup-items` lists every field). A package with no unit gets one under its short
-name; beside several units an item names its `unit:`. Compile refuses an item that breaks a rule,
+A package with no code ships its requirements as items alone: `env-items/<id>.item.yaml`, compiled to
+`env/<id>`. A key's id is the key itself in capitals (`FILES_FOLDER`), anything else a lowercase slug
+(`ffmpeg`), with no module prefix: two modules that need one thing declare one id, and compile builds
+one record listing both in `modules`. The engine probes an item's key, path or tool itself; `check:`
+names the unit check that is its evidence instead, and `action:` the unit action that sets it up (`dt
+get collections/env` lists every field). A package with no unit gets one under its short name; beside
+several units an item names its `unit:`. Compile refuses an item that breaks a rule,
 naming it — a permission names no action, grants only to a program the package's own cache builds,
 and never to a terminal, shell, editor, interpreter or agent.

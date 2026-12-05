@@ -93,8 +93,13 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
         detail: c.detail ?? (UNIT_STATE[c.status] ? "" : `unknown status ${JSON.stringify(c.status)}`),
         fix: c.fix,
       }
-      // a key items of several packages share is one requirement: one row, naming every module that needs it
-      const key = u.items?.find(i => i.id === c.id)?.fields.env
+      // an id several modules declare is one requirement: one row, naming every module that needs it — the
+      // record's own row, or the one check it names, read as its row
+      const key = u.items?.find(
+        i =>
+          i.id === c.id ||
+          (i.fields.checks?.length === 1 && i.fields.checks[0].unit === u.id && i.fields.checks[0].check === c.id)
+      )?.id
       const first = key && shared.get(key)
       if (first) {
         // shown once, under the first module, in the worse of the two states (required if either says so);

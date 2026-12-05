@@ -8,6 +8,6 @@
 	},
 	"files": [
 		"entry.js",
-		"env-setup-items"
+		"env-items"
 	]
 }

@@ -1,5 +1,5 @@
 // A setup item's state is filled by a read that asks for it (cr-dt-011, ESI D3): dt get, dt list and the
-// resolver behind dt next fill `module`, `state`, `detail`, `verified` and `next` from one snapshot of
+// resolver behind dt next fill `state`, `detail`, `verified` and `next` from one snapshot of
 // this machine; nothing stores them, so no tracked file or commit records a state, a fresh clone reads
 // its own machine, the reads make no network call and write no file, and check, compile and fmt never
 // run a unit's inspect. The synthetic package: test/fixtures/setup-items-five-kinds.
@@ -64,9 +64,9 @@ const fiveKinds = () => {
   return f
 }
 const states = (root: string, env: Record<string, string> = {}): Record<string, string> => {
-  const r = run(root, ["list", "env-setup-items", "--json"], env)
+  const r = run(root, ["list", "env", "--json"], env)
   assert.equal(r.code, 0, r.stderr)
-  return Object.fromEntries(JSON.parse(r.stdout).map(x => [x.id.split("/").pop(), x.state]))
+  return Object.fromEntries(JSON.parse(r.stdout).map(x => [x.id, x.state]))
 }
 /** A folder holding an executable the tool item names, for a PATH that has it. */
 const toolOnPath = (): string => {
@@ -85,10 +85,10 @@ test("cr-dt-011 line 9: dt next reads a binding gated on state: done on a ready 
     "---\nname: fix-item\ndescription: Set up one item.\n---\nSet it up.\n"
   )
   fs.writeFileSync(
-    path.join(mod, "command-bindings", "fix-item--env-setup-items.command-binding.yaml"),
+    path.join(mod, "command-bindings", "fix-item--env.command-binding.yaml"),
     dump({
       command: "commands/fix-item",
-      collection: "collections/env-setup-items",
+      collection: "collections/env",
       scope: "record",
       available_when: { state: { _in: ["missing", "configured", "unverified", "blocked"] } },
       done_when: { state: { _eq: "ready" } },
@@ -100,29 +100,25 @@ test("cr-dt-011 line 9: dt next reads a binding gated on state: done on a ready 
   const env = { FIVE_KEY: "set" }
   const before = treeHash(f.root)
   const read = (id: string) => {
-    const r = run(f.root, ["next", `env-setup-items/five-kinds/${id}`, "--json"], env)
+    const r = run(f.root, ["next", `env/${id}`, "--json"], env)
     assert.equal(r.code, 0, r.stderr)
     return JSON.parse(r.stdout).commands.find(c => c.name === "fix-item")
   }
-  const ready = read("five-key")
-  assert.deepEqual(ready.done, ["five-kinds/five-key"])
+  const ready = read("FIVE_KEY")
+  assert.deepEqual(ready.done, ["FIVE_KEY"])
   assert.deepEqual(ready.eligible, [])
-  const missing = read("five-home")
-  assert.deepEqual(missing.eligible, ["five-kinds/five-home"])
+  const missing = read("FIVE_HOME")
+  assert.deepEqual(missing.eligible, ["FIVE_HOME"])
   assert.deepEqual(missing.done, [])
   // the engine's own commands: /setup:run per record, gated on state; /setup:doctor and /setup:status per collection
-  const engine = (id: string) =>
-    JSON.parse(run(f.root, ["next", `env-setup-items/five-kinds/${id}`, "--json"], env).stdout).commands
-  const names = engine("five-key").map(c => c.name)
+  const engine = (id: string) => JSON.parse(run(f.root, ["next", `env/${id}`, "--json"], env).stdout).commands
+  const names = engine("FIVE_KEY").map(c => c.name)
   for (const n of ["setup/run", "setup/doctor", "setup/status"]) assert.ok(names.includes(n), `${n} in ${names}`)
   const runOn = (id: string) => engine(id).find(c => c.name === "setup/run")
-  assert.deepEqual(runOn("five-key").done, ["five-kinds/five-key"], "/setup:run is done on a ready item")
-  assert.deepEqual(runOn("five-home").eligible, ["five-kinds/five-home"], "and available on a missing one")
-  assert.equal(engine("five-home").find(c => c.name === "setup/doctor").scope, "collection")
-  assert.match(
-    run(f.root, ["next", "env-setup-items/five-kinds/five-home"], env).stdout,
-    /setup\/run {2}\[record\] {2}1\/1 eligible/
-  )
+  assert.deepEqual(runOn("FIVE_KEY").done, ["FIVE_KEY"], "/setup:run is done on a ready item")
+  assert.deepEqual(runOn("FIVE_HOME").eligible, ["FIVE_HOME"], "and available on a missing one")
+  assert.equal(engine("FIVE_HOME").find(c => c.name === "setup/doctor").scope, "collection")
+  assert.match(run(f.root, ["next", "env/FIVE_HOME"], env).stdout, /setup\/run {2}\[record\] {2}1\/1 eligible/)
   assert.equal(treeHash(f.root), before, "no file changed between the reads")
 })
 
@@ -130,9 +126,9 @@ test("cr-dt-011 line 3: from missing to ready nothing tracked records a state; a
   const f = fiveKinds()
   const PATH = toolOnPath()
   assert.deepEqual(states(f.root, { PATH }), {
+    FIVE_HOME: "missing",
+    FIVE_KEY: "missing",
     "five-access": "declared",
-    "five-home": "missing",
-    "five-key": "missing",
     "five-model": "missing",
     "five-tool": "ready",
   })
@@ -161,15 +157,15 @@ test("cr-dt-011 line 3: from missing to ready nothing tracked records a state; a
   )
   assert.equal(s.code, 0, s.stderr + s.stdout)
   const after = states(f.root, { PATH })
-  assert.deepEqual([after["five-key"], after["five-home"], after["five-model"]], ["ready", "ready", "ready"])
+  assert.deepEqual([after["FIVE_KEY"], after["FIVE_HOME"], after["five-model"]], ["ready", "ready", "ready"])
   // no commit, and the only paths changed are the actions' own: .env and the cache folder
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), head, "no commit records a state")
   const changed = paths().filter(p => !was.has(p))
   assert.deepEqual(changed.sort(), [".env", "cache/"], changed.join("\n"))
   for (const file of git(f.root, ["ls-files"])
     .split("\n")
-    .filter(p => p.includes("env-setup-item")))
-    assert.doesNotMatch(readFile(f.root, file) ?? "", /^(state|detail|verified|next|module):/m, file)
+    .filter(p => p.includes("env-items/")))
+    assert.doesNotMatch(readFile(f.root, file) ?? "", /^(state|detail|verified|next|modules|units|checks|env):/m, file)
 
   // a fresh clone, with its packages installed and no .env: keys and paths missing, tool and cache as this machine holds
   const clone = fs.mkdtempSync(path.join(scratch, "clone-"))
@@ -181,7 +177,7 @@ test("cr-dt-011 line 3: from missing to ready nothing tracked records a state; a
   })
   if (!fs.existsSync(path.join(clone, ".dreamteamer"))) assert.equal(run(clone, ["compile"]).code, 0)
   const fresh = states(clone, { PATH })
-  assert.deepEqual([fresh["five-key"], fresh["five-home"], fresh["five-tool"]], ["missing", "missing", "ready"])
+  assert.deepEqual([fresh["FIVE_KEY"], fresh["FIVE_HOME"], fresh["five-tool"]], ["missing", "missing", "ready"])
   assert.equal(fresh["five-model"], "missing", "no FIVE_HOME here: no cache")
   // the cache this machine holds, named by the environment, reads ready in the clone too
   assert.equal(states(clone, { PATH, FIVE_HOME: path.join(f.root, "cache") })["five-model"], "ready")
@@ -195,10 +191,10 @@ test("cr-dt-011 line 5: dt status, doctor, list, get and next on setup items mak
   for (const args of [
     ["status"],
     ["doctor"],
-    ["list", "env-setup-items"],
-    ["list", "env-setup-items", "--json"],
-    ["get", "env-setup-items/five-kinds/five-key", "--json"],
-    ["next", "env-setup-items/five-kinds/five-key", "--json"],
+    ["list", "env"],
+    ["list", "env", "--json"],
+    ["get", "env/FIVE_KEY", "--json"],
+    ["next", "env/FIVE_KEY", "--json"],
   ]) {
     const r = run(f.root, args)
     assert.equal(r.code, 0, `dt ${args.join(" ")}: ${r.stderr}`)
@@ -215,10 +211,10 @@ test("cr-dt-011 line 5: dt status, doctor, list, get and next on setup items mak
   )
   assert.equal(probe.status, 0)
   assert.match(readFile(path.dirname(log), path.basename(log)) ?? "", /fetch/)
-  const got = JSON.parse(run(f.root, ["get", "env-setup-items/five-kinds/five-key", "--json"]).stdout)
+  const got = JSON.parse(run(f.root, ["get", "env/FIVE_KEY", "--json"]).stdout)
   assert.equal(got.state, "missing")
-  assert.equal(got.module, "@synthetic/five-kinds")
-  assert.equal(got.next, "dt setup five --item five-key --input FIVE_KEY=<value>")
+  assert.deepEqual(got.modules, ["@synthetic/five-kinds"])
+  assert.equal(got.next, "dt setup five --item FIVE_KEY --input FIVE_KEY=<value>")
 })
 
 test("cr-dt-011 check no inspect: check, compile and fmt never run a unit's inspect; dt set on an item's source stores no computed field", () => {
@@ -233,33 +229,23 @@ test("cr-dt-011 check no inspect: check, compile and fmt never run a unit's insp
   }
   assert.equal(readFile(scratch, "inspect.log") ?? "", "", "no inspect ran")
   // the spy is live: a read that asks for state runs it
-  assert.equal(run(f.root, ["list", "env-setup-items"], env).code, 0)
+  assert.equal(run(f.root, ["list", "env"], env).code, 0)
   assert.match(readFile(scratch, "inspect.log") ?? "", /^list$/m)
   // a write on an item's source (one the workspace holds; an installed package's is refused) never
   // stores what a read computed
-  const own = path.join(f.root, "modules", "default", "env-setup-items")
+  const own = path.join(f.root, "modules", "default", "env-items")
   fs.mkdirSync(own, { recursive: true })
-  fs.writeFileSync(
-    path.join(own, "own-key.env-setup-item.yaml"),
-    dump({ name: "Own key", kind: "env-var", env: "OWN_KEY" })
-  )
+  fs.writeFileSync(path.join(own, "OWN_KEY.item.yaml"), dump({ name: "Own key", kind: "env-var" }))
   assert.equal(run(f.root, ["compile"], env).code, 0)
-  assert.equal(run(f.root, ["list", "env-setup-items", "--json"], env).code, 0)
-  const r = run(f.root, ["set", "env-setup-items/default/own-key", "description=The workspace's own key"], env)
+  assert.equal(run(f.root, ["list", "env", "--json"], env).code, 0)
+  const r = run(f.root, ["set", "env/OWN_KEY", "description=The workspace's own key"], env)
   assert.equal(r.code, 0, r.stderr + r.stdout)
-  const source = fs.readFileSync(path.join(own, "own-key.env-setup-item.yaml"), "utf8")
+  const source = fs.readFileSync(path.join(own, "OWN_KEY.item.yaml"), "utf8")
   assert.match(source, /description: The workspace's own key/)
-  assert.doesNotMatch(source, /^(state|detail|verified|next|module):/m, source)
-  const shipped = path.join(
-    f.root,
-    "node_modules",
-    "@synthetic",
-    "five-kinds",
-    "env-setup-items",
-    "five-key.env-setup-item.yaml"
-  )
-  assert.notEqual(run(f.root, ["set", "env-setup-items/five-kinds/five-key", "description=x"], env).code, 0)
-  assert.doesNotMatch(fs.readFileSync(shipped, "utf8"), /^(state|detail|verified|next|module):/m)
+  assert.doesNotMatch(source, /^(state|detail|verified|next|modules|units|checks|env):/m, source)
+  const shipped = path.join(f.root, "node_modules", "@synthetic", "five-kinds", "env-items", "FIVE_KEY.item.yaml")
+  assert.notEqual(run(f.root, ["set", "env/FIVE_KEY", "description=x"], env).code, 0)
+  assert.doesNotMatch(fs.readFileSync(shipped, "utf8"), /^(state|detail|verified|next|modules|units|checks|env):/m)
 })
 
 test("cr-dt-011 cr1 read flag: with the reader installed, store.read and readAll without { computed: true } return no computed field", async () => {
@@ -267,19 +253,19 @@ test("cr-dt-011 cr1 read flag: with the reader installed, store.read and readAll
   const ws = await openWorkspace(f.root)
   const store = new Store(ws)
   withComputed(store, ws)
-  const VIRTUAL = ["module", "state", "detail", "verified", "next"]
-  const id = "five-kinds/five-key"
-  const plain = store.read("env-setup-items", id).fields
+  const VIRTUAL = ["state", "detail", "verified", "next"]
+  const id = "FIVE_KEY"
+  const plain = store.read("env", id).fields
   for (const k of VIRTUAL) assert.equal(k in plain, false, `read without the flag has no ${k}`)
-  const all = [...store.readAll("env-setup-items")]
+  const all = [...store.readAll("env")]
   assert.ok(all.length >= 5, "the fixture's items are read")
   for (const r of all)
     for (const k of VIRTUAL) assert.equal(k in r.fields, false, `readAll without the flag: ${r.id} has no ${k}`)
   // the reader is live: the same store, asked, fills them
-  const asked = store.read("env-setup-items", id, { computed: true }).fields
+  const asked = store.read("env", id, { computed: true }).fields
   assert.equal(asked.state, "missing")
-  assert.equal(asked.module, "@synthetic/five-kinds")
-  assert.ok([...store.readAll("env-setup-items", { computed: true })].every(r => typeof r.fields.state === "string"))
+  assert.deepEqual(asked.modules, ["@synthetic/five-kinds"], "a stored field, read either way")
+  assert.ok([...store.readAll("env", { computed: true })].every(r => typeof r.fields.state === "string"))
 })
 
 test("cr-dt-011 setupStatus offline: setupStatus makes no network call, writes no file, and reads the states dt list reads", () => {
@@ -312,14 +298,14 @@ test("cr-dt-011 setupStatus offline: setupStatus makes no network call, writes n
     out.lines.some(l => l.unit === "five"),
     "the status lines are dt status's"
   )
-  const listed = JSON.parse(run(f.root, ["list", "env-setup-items", "--json"], { PATH: process.env.PATH ?? "" }).stdout)
+  const listed = JSON.parse(run(f.root, ["list", "env", "--json"], { PATH: process.env.PATH ?? "" }).stdout)
   assert.deepEqual(
     Object.fromEntries(out.items.map(i => [i.id, i.state])),
     Object.fromEntries(listed.map(i => [i.id, i.state]))
   )
-  const model = out.items.find(i => i.id === "five-kinds/five-model")
+  const model = out.items.find(i => i.id === "five-model")
   assert.equal(model.download.licence, "MIT")
-  const access = out.items.find(i => i.id === "five-kinds/five-access")
+  const access = out.items.find(i => i.id === "five-access")
   assert.equal(access.performer, "owner")
   assert.match(
     access.instruction,
@@ -333,9 +319,11 @@ test("cr-dt-011 setupStatus offline: setupStatus makes no network call, writes n
       "id",
       "instruction",
       "kind",
-      "module",
+      "modules",
       "needed",
       "performer",
       "state",
+      "unit",
+      "units",
     ])
 })

@@ -5,7 +5,7 @@ check: five.model
 action: fetch-model
 builds: FiveHelper
 depends_on:
-  - env-setup-items/five-kinds/five-home
+  - env/FIVE_HOME
 effects:
   - kind: download
     detail: model.bin into FIVE_HOME

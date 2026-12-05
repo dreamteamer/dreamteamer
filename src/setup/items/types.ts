@@ -1,10 +1,12 @@
-/** A setup item as the engine reads it: its id, its package, the unit it belongs to and its authored fields. */
+/** One `env` record as the engine reads it: built by compile from every module that declares its id. */
 export interface Item {
-  /** `<module>/<name>` */
+  /** the key in capitals, or a lowercase slug */
   id: string
-  /** the package that ships it */
-  module: string
-  /** its unit, resolved (Task 5's assembly): named, the package's one unit, or the synthesized id */
+  /** every package that declares it, in module order */
+  modules: string[]
+  /** the unit of each package in `modules`, in the same order: each folds its row */
+  units: string[]
+  /** the unit that performs it: of the declaration with the action, else of the first module */
   unit?: string
   fields: ItemFields
 }
@@ -29,6 +31,8 @@ export interface ItemFields {
   local?: boolean
   tool?: { name?: string }
   check?: string
+  /** each unit check a declaration names: the record reads the least ready */
+  checks?: { unit: string; check: string }[]
   action?: string
   effects?: { kind: string; detail?: string }[]
   download?: Record<string, unknown>

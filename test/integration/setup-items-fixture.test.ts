@@ -37,7 +37,7 @@ test("cr-dt-011 line 4: the five-kinds fixture reads a state per item with no en
   const f = fiveKinds()
   const c = run(f.root, ["compile"])
   assert.equal(c.code, 0, c.stderr + c.stdout)
-  const listed = JSON.parse(run(f.root, ["list", "env-setup-items", "--json"]).stdout)
+  const listed = JSON.parse(run(f.root, ["list", "env", "--json"]).stdout)
   const kinds = Object.fromEntries(listed.map(i => [i.kind, i.state]))
   assert.deepEqual(Object.keys(kinds).sort(), ["cache", "env-var", "path", "permission", "tool"])
   const STATES = [
@@ -54,16 +54,16 @@ test("cr-dt-011 line 4: the five-kinds fixture reads a state per item with no en
 
   // the engine's added lines outside test/ name no module or unit id, and none of the fixture's names
   const NAMED =
-    /@synthetic\/|five-kinds|five-(key|home|tool|model|access)|FiveHelper|['"`]five['"`]|connectors-(macos|google-workspace|linkedin)|@dreamteamer\/(recordings|meetings|google-workspace)|['"`](recordings|meetings|macos-voice-memos)['"`]/
+    /@synthetic\/|five-kinds|five-(key|home|tool|model|access)|FIVE_(KEY|HOME)|FiveHelper|['"`]five['"`]|connectors-(macos|google-workspace|linkedin)|@dreamteamer\/(recordings|meetings|google-workspace)|['"`](recordings|meetings|macos-voice-memos)['"`]/
   // the files this change adds, whole — readable in any checkout, a shallow one included
   const own = [
-    "collections/env-setup-items.collection.yaml",
+    "collections/env.collection.yaml",
     "src/compile/lib/setupItemErrors.ts",
     ...["assemble", "evaluate", "itemScope", "probe", "setupStatus", "snapshot", "types"].map(
       n => `src/setup/items/${n}.ts`
     ),
     ...["run", "doctor", "status"].map(n => `commands/setup/${n}.command.md`),
-    ...["run", "doctor", "status"].map(n => `command-bindings/setup-${n}--env-setup-items.command-binding.yaml`),
+    ...["run", "doctor", "status"].map(n => `command-bindings/setup-${n}--env.command-binding.yaml`),
   ]
   const lines = own.flatMap(p => fs.readFileSync(path.join(ENGINE_ROOT, p), "utf8").split("\n"))
   // and every line the change adds since its base, when the base is in this clone (CI checks out one commit)
@@ -92,15 +92,15 @@ test("cr-dt-011 line 4: the five-kinds fixture reads a state per item with no en
 test("cr-dt-011 d5: no value in any check detail — status, doctor, list, get, their --json, or setupStatus", () => {
   const f = fiveKinds()
   // two non-secret keys of the workspace's own module, one set inside its values and one outside
-  const own = path.join(f.root, "modules", "default", "env-setup-items")
+  const own = path.join(f.root, "modules", "default", "env-items")
   fs.mkdirSync(own, { recursive: true })
   fs.writeFileSync(
-    path.join(own, "d5-mode.env-setup-item.yaml"),
-    dump({ name: "D5 mode", kind: "env-var", env: "D5_MODE", values: ["inside-allowed-one", "inside-allowed-two"] })
+    path.join(own, "D5_MODE.item.yaml"),
+    dump({ name: "D5 mode", kind: "env-var", values: ["inside-allowed-one", "inside-allowed-two"] })
   )
   fs.writeFileSync(
-    path.join(own, "d5-tier.env-setup-item.yaml"),
-    dump({ name: "D5 tier", kind: "env-var", env: "D5_TIER", values: ["low", "high"] })
+    path.join(own, "D5_TIER.item.yaml"),
+    dump({ name: "D5 tier", kind: "env-var", values: ["low", "high"] })
   )
   const home = path.join(f.root, "d5-path-value-token")
   fs.mkdirSync(home)
@@ -114,18 +114,18 @@ test("cr-dt-011 d5: no value in any check detail — status, doctor, list, get, 
   const c = run(f.root, ["compile"])
   assert.equal(c.code, 0, c.stderr + c.stdout)
 
-  const ids = JSON.parse(run(f.root, ["list", "env-setup-items", "--json"]).stdout).map(i => i.id)
+  const ids = JSON.parse(run(f.root, ["list", "env", "--json"]).stdout).map(i => i.id)
   assert.equal(ids.length, 7, ids.join(", "))
   const reads: [string, string][] = []
   for (const args of [
     ["status"],
     ["doctor"],
     ["doctor", "--json"],
-    ["list", "env-setup-items"],
-    ["list", "env-setup-items", "--json"],
+    ["list", "env"],
+    ["list", "env", "--json"],
     ...ids.flatMap(id => [
-      ["get", `env-setup-items/${id}`],
-      ["get", `env-setup-items/${id}`, "--json"],
+      ["get", `env/${id}`],
+      ["get", `env/${id}`, "--json"],
     ]),
   ]) {
     const r = run(f.root, args)
@@ -156,12 +156,12 @@ test("cr-dt-011 d5: no value in any check detail — status, doctor, list, get, 
   for (const i of status.items) assert.ok(!i.detail.includes(INSIDE), `${i.id}: ${i.detail}`)
   for (const [what, out] of reads.filter(([w]) => /^dt (status|doctor)/.test(w)))
     assert.ok(!out.includes(INSIDE), `${what} prints a value inside values:\n${out}`)
-  for (const i of JSON.parse(reads.find(([w]) => w === "dt list env-setup-items --json")[1]))
+  for (const i of JSON.parse(reads.find(([w]) => w === "dt list env --json")[1]))
     assert.ok(!String(i.detail).includes(INSIDE), `${i.id}: ${i.detail}`)
-  assert.equal(detail("default/d5-mode"), "set")
-  assert.equal(detail("default/d5-tier"), "not one of the allowed values")
-  assert.equal(detail("five-kinds/five-key"), "set")
-  assert.equal(detail("five-kinds/five-home"), "exists")
-  assert.equal(status.items.find(i => i.id === "default/d5-tier").state, "blocked")
-  assert.equal(status.items.find(i => i.id === "default/d5-mode").state, "ready")
+  assert.equal(detail("D5_MODE"), "set")
+  assert.equal(detail("D5_TIER"), "not one of the allowed values")
+  assert.equal(detail("FIVE_KEY"), "set")
+  assert.equal(detail("FIVE_HOME"), "exists")
+  assert.equal(status.items.find(i => i.id === "D5_TIER").state, "blocked")
+  assert.equal(status.items.find(i => i.id === "D5_MODE").state, "ready")
 })

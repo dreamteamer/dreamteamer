@@ -9,9 +9,11 @@ import { probe } from "../../src/setup/items/probe.ts"
 import { fold } from "../../src/setup/fold.ts"
 
 const here = { os: "linux", arch: "x64", root: "/ws", home: "/home/t" }
+// a built record: one module, one unit; a key item carries env, as compile writes it
 const item = (name: string, fields: Record<string, unknown>) => ({
-  id: `kit/${name}`,
-  module: "@acme/kit",
+  id: name,
+  modules: ["@acme/kit"],
+  units: ["kit"],
   unit: "kit",
   fields: { name, ...fields },
 })

@@ -27,13 +27,12 @@ export function snapshot(ws: Workspace, processEnv: NodeJS.ProcessEnv = process.
       tty: false,
       receiptDir: receiptDir(ws, u.id),
     }) ?? [])
-      items.set(x.item.id, x)
+      if (!items.has(x.item.id)) items.set(x.item.id, x) // a record several units fold reads one state
   return { takenAt: new Date().toISOString(), items }
 }
 
 /** An item's virtual fields, as a read shows them: never stored. */
-export const virtualFields = ({ item, ev }: { item: Item; ev: Evaluation }): Fields => ({
-  module: item.module,
+export const virtualFields = ({ ev }: { item: Item; ev: Evaluation }): Fields => ({
   state: ev.state,
   detail: ev.detail,
   verified: ev.verified,
@@ -41,14 +40,14 @@ export const virtualFields = ({ item, ev }: { item: Item; ev: Evaluation }): Fie
 })
 
 /**
- * Install the reader of `env-setup-items`' virtual fields on a store: one snapshot, taken at the first
+ * Install the reader of `env`'s virtual fields on a store: one snapshot, taken at the first
  * read that asks and kept for the store's life. A read that does not ask, and every other collection,
  * is untouched.
  */
 export function withComputed(store: Store, ws: Workspace): void {
   let snap: ItemSnapshot | null = null
   store.computed = (collection, id, fields) => {
-    if (collection !== "env-setup-items") return fields
+    if (collection !== "env") return fields
     snap ??= snapshot(ws)
     const x = snap.items.get(id)
     return x ? { ...fields, ...virtualFields(x) } : fields

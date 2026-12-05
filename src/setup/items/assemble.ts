@@ -3,33 +3,33 @@ import os from "node:os"
 import path from "node:path"
 import type { SetupAction, SetupCheck, SetupContext, SetupInput, Workspace } from "../../types.ts"
 import { load } from "../../lib/yaml.ts"
-import { walk } from "../../lib/walk.ts"
 import { RUNTIME_DIR } from "../../runtime/consts.ts"
 import { discoverModules } from "../../workspace/discoverModules.ts"
 import { safeInspect } from "../safeInspect.ts"
+import { receiptDir } from "../setup.ts"
 import type { DrivenUnit } from "../types.ts"
-import { asCheck, evaluate } from "./evaluate.ts"
+import { asCheck, evaluate, namedChecks } from "./evaluate.ts"
 import { probe, probed } from "./probe.ts"
 import type { Evaluation, Item, ItemFields, Platform } from "./types.ts"
 
-const shortId = (name: string): string => name.replace(/^@[^/]+\//, "")
-
-/** Every compiled setup item, with the package that ships it (by the module id its id starts with). */
+/** Every compiled `env` record: one per id, built by compile from every module that declares it. */
 export function readItems(ws: Workspace): Item[] {
-  const dir = path.join(ws.root, RUNTIME_DIR, "env-setup-items")
+  const dir = path.join(ws.root, RUNTIME_DIR, "env-items")
   if (!fs.existsSync(dir)) return []
-  const names = new Map(discoverModules(ws.root, ws.pkg).modules.map(m => [shortId(m.name), m.name]))
-  return [...walk(dir)]
-    .filter(f => f.endsWith(".env-setup-item.yaml"))
+  return fs
+    .readdirSync(dir)
+    .filter(f => f.endsWith(".item.yaml"))
     .sort()
     .map(f => {
-      const id = path
-        .relative(dir, f)
-        .split(path.sep)
-        .join("/")
-        .replace(/\.env-setup-item\.yaml$/, "")
-      const module = id.split("/")[0]
-      return { id, module: names.get(module) ?? module, fields: load<ItemFields>(fs.readFileSync(f, "utf8")) ?? {} }
+      const fields = load<ItemFields>(fs.readFileSync(path.join(dir, f), "utf8")) ?? {}
+      const list = (k: string): string[] => (Array.isArray(fields[k]) ? (fields[k] as string[]) : [])
+      return {
+        id: f.replace(/\.item\.yaml$/, ""),
+        modules: list("modules"),
+        units: list("units"),
+        unit: fields.unit,
+        fields,
+      }
     })
 }
 
@@ -55,63 +55,62 @@ const engineKey = (f: ItemFields): string | null =>
     ? f.env
     : null
 
-/** Each item's computed fields, from its unit's checks and the probes, with its row for the unit's fold. */
+/**
+ * Each item's computed fields, from the unit checks it names and the probes, with the row it adds to
+ * `unit`'s fold: none when its one check is this unit's own reported row (one requirement, one row).
+ */
 export function evaluateItems(
   items: Item[],
-  checks: SetupCheck[],
+  checksOf: SetupCheck[] | ((unit: string) => SetupCheck[]),
   env: Record<string, string | undefined>,
-  platform: Platform
+  platform: Platform,
+  unit?: string
 ): { item: Item; ev: Evaluation; row: SetupCheck | null }[] {
   const probes = new Map(items.filter(probed).map(i => [i.id, probe(i, env, platform)]))
+  const own = typeof checksOf === "function" ? checksOf(unit) : checksOf
   return items.map(item => {
-    const ev = evaluate(item, checks, probes, platform)
-    // a named check the unit reports is already its row: one requirement, one row
-    const shown = item.fields.check !== undefined && checks.some(c => c.id === item.fields.check)
+    const ev = evaluate(item, checksOf, probes, platform)
+    const named = namedChecks(item)
+    const shown =
+      named.length === 1 && named[0].unit === (unit ?? named[0].unit) && own.some(c => c.id === named[0].check)
     return { item, ev, row: shown ? null : asCheck(item, ev) }
   })
 }
 
 /**
- * The units `dt status`, `dt doctor` and `dt setup` drive, with their items merged in (ESI D1, D8, D9):
- * each item joins its unit — named, the package's one unit, or for a package with no unit the one the
- * engine synthesizes under the package's short name (or the id its items name). An item adds its row to
- * the unit's inspect, its input and `.env` write when the engine performs it, its download facts to the
- * action it names, and, for a permission, an entry no flag can run. A unit with no items is unchanged.
+ * The units `dt status`, `dt doctor` and `dt setup` drive, with their items merged in (ESI D1, D8, D9,
+ * D18): a record joins the unit compile resolved for each module that declares it — named, the
+ * package's one unit, or the one the engine synthesizes for a package with no unit. An item adds its row
+ * to the unit's inspect, its input and `.env` write when the engine performs it, its download facts to
+ * the action it names, and, for a permission, an entry no flag can run. A unit with no items is unchanged.
  */
 export function assemble(ws: Workspace, base: DrivenUnit[]): DrivenUnit[] {
   const items = readItems(ws)
   if (!items.length) return base
-  const byPackage = new Map<string, DrivenUnit[]>()
-  for (const u of base) (byPackage.get(u.module) ?? byPackage.set(u.module, []).get(u.module)).push(u)
-  // a package with no unit gets one, for all its items: the id one of them names, else its short name
-  const named = new Map<string, string>()
-  for (const i of items) if (i.fields.unit !== undefined && !named.has(i.module)) named.set(i.module, i.fields.unit)
-  const synthesized = new Map<string, DrivenUnit>()
-  for (const item of items) {
-    const own = byPackage.get(item.module) ?? []
-    item.unit = own.length
-      ? (item.fields.unit ?? (own.length === 1 ? own[0].id : undefined))
-      : (named.get(item.module) ?? shortId(item.module))
-    if (own.length || synthesized.has(item.module)) continue
-    const dir = discoverModules(ws.root, ws.pkg).modules.find(m => m.name === item.module)?.root
-    synthesized.set(item.module, {
-      id: item.unit,
-      version: 1,
-      module: item.module,
-      dir,
-      declared: new Set(),
-      inputs: [],
-      inspect: () => ({ checks: [] }),
-      plan: () => ({}),
+  const all = [...base]
+  for (const item of items)
+    item.modules.forEach((module, k) => {
+      const id = item.units[k]
+      if (!id || all.some(u => u.id === id && u.module === module)) return
+      all.push({
+        id,
+        version: 1,
+        module,
+        dir: discoverModules(ws.root, ws.pkg).modules.find(m => m.name === module)?.root,
+        declared: new Set(),
+        inputs: [],
+        inspect: () => ({ checks: [] }),
+        plan: () => ({}),
+      })
     })
-  }
-  return [...base, ...synthesized.values()].map(u => {
-    const mine = items.filter(i => i.module === u.module && i.unit === u.id)
-    return mine.length ? withItems(ws, u, mine) : u
+  const peer = (id: string): DrivenUnit | undefined => all.find(u => u.id === id)
+  return all.map(u => {
+    const mine = items.filter(i => i.modules.some((m, k) => m === u.module && i.units[k] === u.id))
+    return mine.length ? withItems(ws, u, mine, peer) : u
   })
 }
 
-function withItems(ws: Workspace, u: DrivenUnit, items: Item[]): DrivenUnit {
+function withItems(ws: Workspace, u: DrivenUnit, items: Item[], peer: (id: string) => DrivenUnit): DrivenUnit {
   const platform = platformOf(ws)
   const keyed = items.filter(i => engineKey(i.fields))
   const inputs: SetupInput[] = keyed.map(({ fields: f }) => ({
@@ -121,9 +120,30 @@ function withItems(ws: Workspace, u: DrivenUnit, items: Item[]): DrivenUnit {
     required: f.needed !== "optional",
     title: f.name ?? f.env,
   }))
+  // a record several modules declare reads every unit's check it names: one state, the least ready
+  const several = items.filter(i => namedChecks(i).length > 1)
   const evaluated = (ctx: SetupContext) => {
     const checks = safeInspect(u, ctx)
-    return { checks, items: evaluateItems(items, checks, ctx.env, platform) }
+    const others = new Map<string, SetupCheck[]>([[u.id, checks]])
+    const checksOf = (id: string): SetupCheck[] => {
+      if (!others.has(id)) {
+        const p = peer(id)
+        others.set(id, p ? safeInspect(p, { ...ctx, receiptDir: receiptDir(ws, id) }) : [])
+      }
+      return others.get(id)
+    }
+    // this unit's own check rows of such a record give way to the record's one row
+    const merged = new Set(
+      several.flatMap(i =>
+        namedChecks(i)
+          .filter(c => c.unit === u.id)
+          .map(c => c.check)
+      )
+    )
+    return {
+      checks: checks.filter(c => !merged.has(c.id)),
+      items: evaluateItems(items, checksOf, ctx.env, platform, u.id),
+    }
   }
   return {
     ...u,
@@ -138,20 +158,16 @@ function withItems(ws: Workspace, u: DrivenUnit, items: Item[]): DrivenUnit {
     plan: async (ctx, given) => {
       const planned = (await u.plan(ctx, given)) ?? {}
       const actions: SetupAction[] = (planned.actions ?? []).map(a => {
-        const named = items.find(i => i.fields.action === a.id && i.fields.download)
+        const named = items.find(i => i.unit === u.id && i.fields.action === a.id && i.fields.download)
         return named ? { ...a, download: named.fields.download } : a
       })
       for (const { fields: f, id } of keyed)
         if (given[f.env] !== undefined || f.needed !== "optional")
-          actions.push({
-            id: `item:${id.split("/").pop()}`,
-            title: `write ${f.env} into .env`,
-            env: { [f.env]: given[f.env] },
-          })
+          actions.push({ id: `item:${id}`, title: `write ${f.env} into .env`, env: { [f.env]: given[f.env] } })
       for (const { item, ev } of evaluated(ctx).items)
         if (item.fields.kind === "permission" && ev.state !== "ready" && ev.state !== "not-needed-here")
           actions.push({
-            id: `item:${item.id.split("/").pop()}`,
+            id: `item:${item.id}`,
             title: item.fields.name,
             state: "owner",
             reason: instructionOf(item.fields),
