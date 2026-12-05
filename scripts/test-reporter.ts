@@ -42,6 +42,8 @@ export default async function* reporter(source: AsyncIterable<ReporterEvent>): A
   const failures: EventData[] = []
   let started: number | undefined
   const ran = new Set<string>()
+  // the titles of the tests that ran (passed or failed, never skipped) — scripts/run-named.ts reads them
+  const names: string[] = []
   // Per file: the seconds its own process reports in its `test:summary` (node:test sends one per file, hooks
   // included). Not arrival times: a concurrent run holds each file's events back to print them in order.
   const seconds = new Map<string, number>()
@@ -68,11 +70,13 @@ export default async function* reporter(source: AsyncIterable<ReporterEvent>): A
           break
         }
         passed++
+        names.push(event.data.name ?? "")
         yield `${GREEN}.${OFF}`
         break
       case "test:fail":
         if (isSuite) break
         failures.push(event.data)
+        names.push(event.data.name ?? "")
         yield `${RED}F${OFF}`
         break
       case "test:stderr":
@@ -114,6 +118,7 @@ export default async function* reporter(source: AsyncIterable<ReporterEvent>): A
 
   rememberFailures(ran, new Set(failures.filter(f => f.file).map(f => relative(ROOT, f.file))))
   writeTimings(seconds)
+  if (process.env.DT_TEST_NAMES) writeFileSync(process.env.DT_TEST_NAMES, JSON.stringify(names) + "\n")
 
   const head = failures.length ? `${RED}✖ ${failures.length} failed${OFF}` : `${GREEN}✔ all passed${OFF}`
   yield (

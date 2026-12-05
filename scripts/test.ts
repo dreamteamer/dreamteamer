@@ -2,7 +2,7 @@
 // The test runner. Zero dependencies — node:test and nothing else.
 //
 //   npm test                     tiers 1+2, dot reporter, seconds
-//   npm test -- --only=namespace  just the files whose path contains "namespace"
+//   npm test -- --only=namespace  just the files whose path contains "namespace" (a,b: either)
 //   npm test -- --unit            tier 1 only (pure functions, no fs, no git)
 //   npm test -- --verbose         spec reporter, every test name
 //   npm test -- --name=overlap    node's --test-name-pattern, for one assertion
@@ -79,7 +79,7 @@ for (const tier of tiers) {
   for (const name of readdirSync(dir).sort()) {
     if (!name.endsWith(".test.ts")) continue
     const rel = join("test", tier, name)
-    if (only && !rel.includes(only)) continue
+    if (only && !only.split(",").some(o => rel.includes(o))) continue
     files.push(rel)
   }
 }
