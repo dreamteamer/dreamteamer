@@ -77,8 +77,10 @@ refuses before writing anything, naming why.
 
 ## 3. act — inputs and consent, one approval at a time
 
-A unit's inputs come from the conversation and are passed as flags; the engine fills the rest from
-the environment and the declared default, and only a terminal with nobody else typing is asked:
+A unit's inputs come from the conversation and are passed as flags — except a secret (a token, a
+password, a key file: an input declared `secret`, or a key ending `_TOKEN`, `_SECRET`, `_PASSWORD`…),
+which never goes on a command line; the engine fills the rest from the environment and the declared
+default, and only a terminal with nobody else typing is asked:
 
 ```bash
 dt install <package> --input <id>=<value>        # or, after install:
@@ -94,8 +96,15 @@ dt setup <unit> --skip                            # declined for now, recorded i
   is not a yes to the next. Never change global git, SSH or security settings unless that exact change
   was asked for.
 - **Sign-in and consent (OAuth, a login, an account choice) are the owner's to perform** —
-  `dt setup <unit> --authorize` opens the browser and waits; hand it over. Secrets stay in `.env` or
-  the store the unit names — never in a reply, a record or git.
+  `dt setup <unit> --authorize` opens the browser and waits; hand it over.
+- **A secret is the person's to type.** They set it with `dt env set <KEY>` in a terminal — a hidden
+  prompt, nothing drawn — or on Modules › <module> › Environment in the app; a password manager can pipe
+  it with `dt env set <KEY> --stdin`. Never `--input` for a secret (`dt setup` refuses it with exit 2,
+  but only after it has reached the command line and the shell history), and never ask for it in the
+  conversation: hand the command over. `dt env` lists every key each module needs, its state and the
+  file it is read from (this workspace's `.env`, or the user file `~/.config/dreamteamer/env` that
+  every workspace reads), never a value. Secrets stay in those files or the store the unit names —
+  never in a reply, a record or git.
 - **A missing required input** is exit 3 with the ids named (`--input <id>=…` fills it); a pending
   effect or sign-in is exit 0 with the next command printed — not an error. `dt setup` refuses a
   mistyped `--input`, two values for one shared key, or a `secret-path` whose file is missing or not

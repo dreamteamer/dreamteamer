@@ -26,7 +26,9 @@ export function ttyIO({
   Object.defineProperty(echo, "rows", { get: () => output.rows })
   const resize = () => echo.emit("resize")
   output.on?.("resize", resize)
-  const rl = readline.createInterface({ input, output: echo, terminal: !!output.isTTY })
+  // no history (cr-dt-012 cr1): an answer typed at the muted prompt is never kept, so the up arrow at a
+  // later prompt or consent question cannot draw it back on screen, or submit it as that answer
+  const rl = readline.createInterface({ input, output: echo, terminal: !!output.isTTY, historySize: 0 })
   // whatever ends the process, the terminal is not left in raw mode with its echo off
   const restore = () => {
     if (input.isTTY) input.setRawMode?.(false)

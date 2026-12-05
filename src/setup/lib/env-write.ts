@@ -243,10 +243,17 @@ export const REACH = {
  * THE writer of one env value (cr-dt-012, ENV D5, D6): `dt env set`, the host's `POST /env/<KEY>`, and
  * `dt setup`'s engine-performed steps call it. Checks, in order: the key is declared; the item's rules
  * hold; ENV D23 (a path bound for the user file is absolute or `~`); the target is safe; the file is still
- * the one planned.
+ * the one planned. A rows key takes `append` and nothing else: without it, `rows-key` (exit 2).
  */
 export function setEnv(ws: Workspace, key: string, value: string, opts: EnvWriteOptions = {}): EnvWriteResult {
   const decls = declared(ws, key)
+  // a rows key is never replaced whole (ENV D22): the one writer refuses it, so every caller is held to it
+  if (!opts.append && decls.some(d => d.input === "rows"))
+    throw new EnvRefusal(
+      "rows-key",
+      `${key} is a rows key — a write appends rows (dt env add ${key} [ROW]); it is never replaced whole`,
+      2
+    )
   const layer = targetLayer(ws, key, decls, opts.layer)
   checkValue(ws, key, value, decls, layer)
   const target = safeTarget(ws, layer)

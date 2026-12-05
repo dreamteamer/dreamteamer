@@ -53,6 +53,22 @@ export function renderEnv(st: EnvStatus): string[] {
 }
 
 const VERBS = new Set(["set", "add", "unset", "move"])
+
+/** The flags each form of `dt env` reads; any other is refused by name (cr-dt-012 cr1), never dropped. */
+const READS: Record<string, string[]> = {
+  "": ["json"],
+  set: ["json", "user", "workspace", "stdin"],
+  add: ["json", "user", "workspace", "stdin"],
+  unset: ["json", "user", "workspace"],
+  move: ["json", "to"],
+}
+
+/** The first flag `verb` does not read, or null. */
+const unreadFlag = (verb: string, args: string[]): string | null =>
+  args
+    .filter(a => a.startsWith("--"))
+    .map(a => a.slice(2).split("=")[0])
+    .find(f => !READS[verb].includes(f)) ?? null
 const ENV_KEY = /^[A-Z][A-Z0-9_]*$/
 
 type Term = ReturnType<typeof ttyIO>
@@ -102,7 +118,7 @@ const stdinLines = (): string[] =>
  * key, else the user file. A secret is never on a command line: typed at the muted prompt in a terminal,
  * or piped with `--stdin`. Exit 0 done · 1 refused by a rule · 2 usage · 3 a person must type it.
  */
-async function writeVerb(verb: string, args: string[], io: Term | null): Promise<number> {
+async function writeVerb(verb: string, args: string[], io: Term | null, stdinIsTerminal: boolean): Promise<number> {
   const flag = (f: string) => args.includes(`--${f}`)
   const json = flag("json"),
     stdin = flag("stdin")
@@ -112,6 +128,22 @@ async function writeVerb(verb: string, args: string[], io: Term | null): Promise
   const toAt = args.findIndex(a => a === "--to" || a.startsWith("--to="))
   const to = toAt === -1 ? undefined : args[toAt].startsWith("--to=") ? args[toAt].slice(5) : args[toAt + 1]
   const words = args.filter((a, i) => !a.startsWith("--") && !(toAt !== -1 && i === toAt + 1))
+  // after the verb a bare --workspace is this workspace's .env: a word after it is a path meant for the
+  // global flag, never a row or a key (cr-dt-012 cr1)
+  const wsAt = args.indexOf("--workspace")
+  if (wsAt !== -1 && args[wsAt + 1] !== undefined && !args[wsAt + 1].startsWith("--"))
+    throw new EnvRefusal(
+      "usage",
+      `--workspace after dt env ${verb} names this workspace's .env and takes no path — another workspace is named before the verb: dt -w <path> env ${verb} …${verb === "add" ? "; a row goes before --workspace" : ""}`,
+      2
+    )
+  // --stdin reads a pipe; a terminal on stdin would block, or echo what is typed (cr-dt-012 cr1)
+  if (stdin && stdinIsTerminal)
+    throw new EnvRefusal(
+      "usage",
+      `--stdin reads a pipe; in a terminal run dt env ${verb} ${(words[0] ?? "KEY").split("=")[0]}`,
+      2
+    )
   const ws = await openWorkspace()
   const decls = envDeclarations(ws)
   const declsOf = (key: string): EnvDecl[] => {
@@ -238,14 +270,22 @@ async function writeVerb(verb: string, args: string[], io: Term | null): Promise
 export async function envCommand(args: string[], { io = null }: { io?: Term | null } = {}): Promise<number> {
   const json = args.includes("--json")
   const positional = args.filter(a => !a.startsWith("--"))
-  if (positional[0] && VERBS.has(positional[0])) {
-    const verb = positional[0]
+  const verb = positional[0] && VERBS.has(positional[0]) ? positional[0] : ""
+  const unread = unreadFlag(verb, args)
+  if (unread) {
+    const reads = READS[verb].map(f => `--${f}`).join(", ")
+    console.error(`✖ dt env${verb ? ` ${verb}` : ""} does not read --${unread} — it reads ${reads}`)
+    return EXIT.usage
+  }
+  if (verb) {
     const rest = [...args]
     rest.splice(args.indexOf(verb), 1)
+    // a test's fake terminal stands for the keyboard on stdin
+    const stdinIsTerminal = io ? true : !!process.stdin.isTTY
     const tty = !!io || !!(process.stdin.isTTY && process.stdout.isTTY)
     const term = io ?? (tty && !rest.includes("--stdin") ? ttyIO() : null)
     try {
-      return await writeVerb(verb, rest, term)
+      return await writeVerb(verb, rest, term, stdinIsTerminal)
     } catch (e) {
       if (!(e instanceof EnvRefusal)) throw e
       console.error(`✖ ${e.message}`)

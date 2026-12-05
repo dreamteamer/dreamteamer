@@ -136,6 +136,13 @@ test("cr-dt-012 p-scaffold-token-text: the --extension scaffold names dt env set
 
 type Layer = "shell" | "workspace" | "user"
 
+/** dt status without its repo list's lines (`  absent: <id> → <path>`), the one place line 3 lets the ordinary path appear. */
+const outsideRepoList = (out: string): string =>
+  out
+    .split("\n")
+    .filter(l => !/^ {2}absent: \S+ → /.test(l))
+    .join("\n")
+
 test("cr-dt-012 l03-sentinel-engine: a secret's and a secret file's sentinels appear in no engine output, from any layer; an ordinary path only in status's repo list and resolve", () => {
   let n = 0
   for (const layer of ["shell", "workspace", "user"] as Layer[]) {
@@ -180,9 +187,12 @@ test("cr-dt-012 l03-sentinel-engine: a secret's and a secret file's sentinels ap
           !out.includes(`SPATH-${n}`),
           `${layer}/${spathKind}: dt ${what} printed the secret file's path\n${out}`
         )
-        const may = what === "status" || what.startsWith("resolve")
-        if (!may)
-          assert.ok(!out.includes(`OPATH-${n}`), `${layer}/${spathKind}: dt ${what} printed the ordinary path\n${out}`)
+        // the ordinary path: dt resolve prints it, and dt status only on its repo list's lines (cr1)
+        const checked = what === "status" ? outsideRepoList(out) : what.startsWith("resolve") ? "" : out
+        assert.ok(
+          !checked.includes(`OPATH-${n}`),
+          `${layer}/${spathKind}: dt ${what} printed the ordinary path\n${out}`
+        )
       }
       const status = outs.find(([w]) => w === "status")?.[1] ?? ""
       assert.match(status, new RegExp(`absent: sentinel-repo → \\S*/OPATH-${n}/sentinel-repo`))
