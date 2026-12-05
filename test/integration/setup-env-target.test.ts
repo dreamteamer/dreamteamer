@@ -96,4 +96,8 @@ test("cr-dt-012 p-setup-writes-env-when-user-holds: the user file holds the key,
   assert.ok([0, 3].includes(s.code), s.out)
   assert.match(readFile(fx.root, ".env"), /^PROBE_LABEL=workspace-value$/m)
   assert.equal(fs.readFileSync(fx.userFile, "utf8"), "PROBE_LABEL=in-the-user-file\n")
+  // Task 8's half: dt env shows the row as the workspace's, hiding the user file's
+  const listed = run(fx, ["env"])
+  assert.equal(listed.code, 0, listed.out)
+  assert.match(listed.stdout, /^ {2}PROBE_LABEL\s+required\s+set\s+workspace \(hides user\)/m)
 })

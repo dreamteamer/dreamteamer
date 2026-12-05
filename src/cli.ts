@@ -58,7 +58,7 @@ export const WORKSPACE_FLAGS: Record<string, string[]> = {
   status: ["json"],
   doctor: ["strict", "json"],
   setup: ["item", "input", "allow", "authorize", "verify", "skip", "no-input", "json"],
-  env: ["json"],
+  env: ["json", "user", "workspace", "stdin", "to"],
   changes: ["since", "json"],
   commit: ["dry-run", "json"],
   fmt: ["dry-run"],

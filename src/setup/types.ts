@@ -68,8 +68,8 @@ export interface ItemWait {
 
 /** The terminal's prompt and y/n — or a caller's stand-in for them. */
 export interface SetupIO {
-  /** muted (a secret): nothing typed is drawn, and Ctrl-C or an empty answer returns null */
-  prompt: (input: SetupInput, def: unknown, opts?: { muted?: boolean }) => Promise<unknown>
+  /** muted (a secret): nothing typed is drawn, and Ctrl-C or an empty answer returns null; plain: no hint */
+  prompt: (input: SetupInput, def: unknown, opts?: { muted?: boolean; plain?: boolean }) => Promise<unknown>
   ask: (action: SetupAction | PendingAction, kinds: string[]) => Promise<boolean>
 }
 

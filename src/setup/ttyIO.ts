@@ -13,7 +13,7 @@ type Screen = NodeJS.WritableStream & { isTTY?: boolean; columns?: number; rows?
 export function ttyIO({
   input = process.stdin,
   output = process.stdout,
-}: { input?: Keyboard; output?: Screen } = {}): SetupIO & { close: () => void } {
+}: { input?: Keyboard; output?: Screen } = {}): SetupIO & { close: () => void; say: (line: string) => void } {
   let muted = false
   const echo = new Writable({
     write(chunk, _enc, cb) {
@@ -72,7 +72,9 @@ export function ttyIO({
       output.write("\n")
     }
   }
-  return { prompt: ttyPrompt(rl, hidden), ask: ttyAsk(rl), close }
+  /** a line for the person at this terminal: a result a prompt led to lands where the prompt was */
+  const say = (line: string): void => void output.write(`${line}\n`)
+  return { prompt: ttyPrompt(rl, hidden), ask: ttyAsk(rl), close, say }
 }
 
 /** an EOF (Ctrl-D) at a prompt is no answer — the input stays missing (exit 3), the action declined — never a crash */
@@ -86,13 +88,14 @@ const question = async (rl: readline.Interface, text: string): Promise<string> =
 
 /**
  * The value prompt. Muted (a secret): no default is shown, nothing typed is drawn, and Ctrl-C or an empty
- * answer returns null — nothing is written.
+ * answer returns null — nothing is written. Plain: the label alone, which already names the target.
  */
 const ttyPrompt =
   (rl: readline.Interface, hidden: (text: string) => Promise<string | null>): SetupIO["prompt"] =>
-  async (input, def, { muted = false } = {}) => {
+  async (input, def, { muted = false, plain = false } = {}) => {
     const label = input.prompt ?? input.title ?? input.id
     if (muted) return hidden(`${label} (hidden, enter to skip): `)
+    if (plain) return (await question(rl, `${label}: `)) || def
     const hint = def !== undefined ? ` [${def}]` : input.required ? " (required)" : " (enter to skip)"
     const answer = await question(rl, `${label}${hint}: `)
     return answer === "" ? def : answer

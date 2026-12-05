@@ -46,6 +46,8 @@ export interface EnvFixtureOptions {
   pkg?: Record<string, unknown>
   /** the workspace `.env` text, or null for none */
   dotenv?: string | null
+  /** the workspace's own collections, by name */
+  collections?: Record<string, Record<string, unknown>>
 }
 
 export type EnvFixture = Fixture & { home: string; userFile: string }
@@ -92,7 +94,7 @@ function writePackage(root: string, name: string, dtKeys: Record<string, unknown
 
 /** The fixture workspace, compiled and committed; `.env` (when given) is written after, untracked. */
 export function envFixture(opts: EnvFixtureOptions = {}): EnvFixture {
-  const f = workspace({ compile: false, pkg: opts.pkg ?? {} })
+  const f = workspace({ compile: false, pkg: opts.pkg ?? {}, collections: opts.collections ?? {} })
   const items = opts.items ?? LAYERS_ITEMS
   const itemFiles = Object.fromEntries(
     Object.entries(items).map(([n, fields]) => [`env-setup-items/${n}.env-setup-item.yaml`, dump(fields)])
@@ -204,6 +206,21 @@ export function withHome<T>(home: string, fn: () => T): T {
   try {
     return fn()
   } finally {
+    process.env.HOME = before.HOME
+    process.env.USERPROFILE = before.USERPROFILE
+  }
+}
+
+/** Run `fn` as the CLI would run in `dir` under `home`: the process's cwd, HOME and USERPROFILE, restored after. */
+export async function inside<T>(dir: string, home: string, fn: () => Promise<T>): Promise<T> {
+  const before = { cwd: process.cwd(), HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
+  process.chdir(dir)
+  process.env.HOME = home
+  process.env.USERPROFILE = home
+  try {
+    return await fn()
+  } finally {
+    process.chdir(before.cwd)
     process.env.HOME = before.HOME
     process.env.USERPROFILE = before.USERPROFILE
   }

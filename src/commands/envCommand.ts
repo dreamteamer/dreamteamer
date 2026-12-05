@@ -1,5 +1,14 @@
+import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import type { Workspace } from "../types.ts"
+import { ENV_DISPLAY } from "../workspace/layeredEnv.ts"
+import { readItems } from "../setup/items/assemble.ts"
+import { EnvRefusal, moveEnv, setEnv, targetLayer, unsetEnv } from "../setup/lib/env-write.ts"
+import type { EnvLayer, EnvWriteResult } from "../setup/lib/env-write.ts"
+import { envDeclarations, isSecret } from "../setup/lib/secretKeys.ts"
+import type { EnvDecl } from "../setup/lib/secretKeys.ts"
+import { ttyIO } from "../setup/ttyIO.ts"
 import { EXIT } from "../lib/consts.ts"
 import { openWorkspace } from "../openWorkspace.ts"
 import { envStatus, WORKSPACE_BLOCK } from "../setup/items/envStatus.ts"
@@ -43,16 +52,210 @@ export function renderEnv(st: EnvStatus): string[] {
   return lines
 }
 
+const VERBS = new Set(["set", "add", "unset", "move"])
+const ENV_KEY = /^[A-Z][A-Z0-9_]*$/
+
+type Term = ReturnType<typeof ttyIO>
+
+/** What the terminal says about a key before asking: its shape, whether it is needed, its module. */
+function describeKey(ws: Workspace, key: string, decls: EnvDecl[]) {
+  const item = readItems(ws).find(
+    i => i.fields.env === key && (i.fields.kind === "env-var" || i.fields.kind === "path")
+  )
+  const module = item?.module ?? decls.find(d => d.module)?.module ?? WORKSPACE_BLOCK
+  const input = decls.find(d => d.input)?.input ?? "string"
+  const secret = isSecret(key, decls)
+  return {
+    module: short(module === "the workspace" ? WORKSPACE_BLOCK : module),
+    shape: secret ? "secret" : input,
+    needed: item?.fields.needed === "optional" ? "optional" : "required",
+    secret,
+    rows: decls.some(d => d.input === "rows"),
+  }
+}
+
+const pageOf = (module: string): string => `Modules › ${module} › Environment`
+
+/** The one line a write ends with: the file, the state, the reach, the shell's shadow, the recompile. */
+function written(r: EnvWriteResult, head: string): string {
+  return [
+    head,
+    r.state,
+    ...(r.reach ? [r.reach] : []),
+    ...(r.source === "shell" ? ["the shell's export still wins in this terminal"] : []),
+    ...(r.recompile ? ["dt compile picks it up"] : []),
+  ].join(" · ")
+}
+
+const asJson = (r: EnvWriteResult) => ({ key: r.key, layer: r.layer, state: r.state, source: r.source })
+
+/** One line from the pipe (`set --stdin`), or one row per line (`add --stdin`). */
+const stdinLines = (): string[] =>
+  fs
+    .readFileSync(0, "utf8")
+    .split(/\r?\n/)
+    .filter(l => l !== "")
+
+/**
+ * `dt env set KEY[=VALUE] | add KEY [ROW] | unset KEY | move KEY… --to user|workspace` (ENV D5–D9, D16,
+ * D22). The target: `--user` or `--workspace`, else `scope: workspace`, else the highest file holding the
+ * key, else the user file. A secret is never on a command line: typed at the muted prompt in a terminal,
+ * or piped with `--stdin`. Exit 0 done · 1 refused by a rule · 2 usage · 3 a person must type it.
+ */
+async function writeVerb(verb: string, args: string[], io: Term | null): Promise<number> {
+  const flag = (f: string) => args.includes(`--${f}`)
+  const json = flag("json"),
+    stdin = flag("stdin")
+  if (flag("user") && flag("workspace"))
+    throw new EnvRefusal("both-flags", "--user and --workspace name two files — give one", 2)
+  const layer: EnvLayer | undefined = flag("user") ? "user" : flag("workspace") ? "workspace" : undefined
+  const toAt = args.findIndex(a => a === "--to" || a.startsWith("--to="))
+  const to = toAt === -1 ? undefined : args[toAt].startsWith("--to=") ? args[toAt].slice(5) : args[toAt + 1]
+  const words = args.filter((a, i) => !a.startsWith("--") && !(toAt !== -1 && i === toAt + 1))
+  const ws = await openWorkspace()
+  const decls = envDeclarations(ws)
+  const declsOf = (key: string): EnvDecl[] => {
+    if (!ENV_KEY.test(key)) throw new EnvRefusal("key", `${key} is not an environment key`, 2)
+    const d = decls.get(key) ?? []
+    if (!d.length)
+      throw new EnvRefusal(
+        "undeclared",
+        `${key} is declared by no installed module and not by this workspace — declare it in package.json's dreamteamer.vars, or install the module that reads it`
+      )
+    return d
+  }
+  const out = (line: string) => (io ? io.say(line) : console.log(line))
+
+  if (verb === "move") {
+    if (to !== "user" && to !== "workspace")
+      throw new EnvRefusal("usage", "usage: dt env move KEY… --to user|workspace", 2)
+    if (!words.length) throw new EnvRefusal("usage", "usage: dt env move KEY… --to user|workspace", 2)
+    for (const k of words) declsOf(k)
+    const results = moveEnv(ws, words, to)
+    if (json) return (out(JSON.stringify(results.map(asJson))), EXIT.done)
+    const one = results.length === 1
+    const from = to === "user" ? ENV_DISPLAY.workspace : ENV_DISPLAY.user
+    out(
+      [
+        `✔ ${results.length} key${one ? "" : "s"} moved from ${from} to ${ENV_DISPLAY[to]}`,
+        to === "user"
+          ? `other workspaces without their own value now read ${one ? "this" : "them"}`
+          : `other workspaces without their own value now read ${one ? "it" : "them"} missing`,
+        ...(results.some(r => r.recompile) ? ["dt compile picks it up"] : []),
+      ].join(" · ")
+    )
+    if (to === "user")
+      out(
+        `  code outside the engine and its modules that opens .env itself will no longer find ${one ? "it" : "them"} there`
+      )
+    return EXIT.done
+  }
+
+  const [spec, ...rest] = words
+  if (!spec)
+    throw new EnvRefusal(
+      "usage",
+      `usage: dt env ${verb} KEY${verb === "add" ? " [ROW]" : verb === "set" ? "[=VALUE]" : ""}`,
+      2
+    )
+  if (verb !== "add" && rest.length)
+    throw new EnvRefusal(
+      "usage",
+      `dt env ${verb} takes one key — another workspace is named before the verb: dt -w <path> env ${verb} …`,
+      2
+    )
+  const eq = spec.indexOf("=")
+  const key = eq === -1 ? spec : spec.slice(0, eq)
+  const d = declsOf(key)
+  const k = describeKey(ws, key, d)
+
+  if (verb === "unset") {
+    const r = unsetEnv(ws, key, { layer })
+    if (json) return (out(JSON.stringify(asJson(r))), EXIT.done)
+    const where = ENV_DISPLAY[r.layer]
+    if (!r.changed) return (out(`— ${key} is not in ${layer ? where : "either file"}; nothing changed`), EXIT.done)
+    const removed =
+      r.rows !== undefined ? `${key}: ${r.rows} rows removed from ${where}` : `${key} removed from ${where}`
+    out(written(r, `✔ ${removed}`).replace(` · ${r.state}`, ` · now ${r.state}${r.source ? ` from ${r.source}` : ""}`))
+    return EXIT.done
+  }
+
+  if (verb === "set" && k.rows)
+    throw new EnvRefusal(
+      "rows-key",
+      `${key} is a rows key — dt env add ${key} [ROW] appends one row; it is never replaced whole`,
+      2
+    )
+  if (verb === "add" && !k.rows) throw new EnvRefusal("usage", `${key} is not a rows key — dt env set ${key}`, 2)
+  const given = verb === "set" ? (eq === -1 ? undefined : spec.slice(eq + 1)) : rest.length ? rest.join(" ") : undefined
+  if (given !== undefined && k.secret)
+    throw new EnvRefusal(
+      "secret-on-command-line",
+      `${key} is a secret — never on a command line; type it at dt env set ${key} in a terminal, pipe it with --stdin, or use ${pageOf(k.module)}`,
+      2
+    )
+  if (given !== undefined && stdin)
+    throw new EnvRefusal("usage", `give ${key}'s value on the command line or with --stdin, not both`, 2)
+  const target = layer ?? targetLayer(ws, key, d)
+  let values: string[]
+  if (given !== undefined) values = [given]
+  else if (stdin) values = verb === "set" ? stdinLines().slice(0, 1) : stdinLines()
+  else if (io) {
+    const label = `${key} (${k.shape}${k.rows ? "" : `, ${k.needed}`}; ${k.module}) → ${ENV_DISPLAY[target]}`
+    const input = { id: key, kind: "string" as const, required: true, title: key, prompt: label }
+    const answer = await io.prompt(input, undefined, { muted: k.secret, plain: true })
+    values = typeof answer === "string" && answer.trim() !== "" ? [answer] : []
+    if (!values.length) return (console.error(`— nothing written`), EXIT.needsInput)
+  } else
+    throw new EnvRefusal(
+      "needs-terminal",
+      k.secret
+        ? `${key} is a secret: a person types it — dt env set ${key} in a terminal, or ${pageOf(k.module)} (a password manager can pipe it with --stdin)`
+        : `a person types it — dt env ${verb} ${key}${verb === "set" ? "=<value>" : " <row>"}, or dt env ${verb} ${key} in a terminal, or ${pageOf(k.module)}`,
+      3
+    )
+  if (!values.length)
+    throw new EnvRefusal("needs-terminal", `no ${verb === "add" ? "row" : "value"} on stdin — nothing written`, 3)
+  const r = setEnv(ws, key, values.join("\n"), { layer: target, append: verb === "add" })
+  if (json) return (out(JSON.stringify(asJson(r))), EXIT.done)
+  const where = ENV_DISPLAY[r.layer]
+  if (verb === "add")
+    out(
+      written(r, `✔ ${values.length} row${values.length === 1 ? "" : "s"} added to ${where}`).replace(
+        ` · ${r.state}`,
+        ` · ${r.rows} rows`
+      )
+    )
+  else out(written(r, r.changed ? `✔ ${key} written to ${where}` : `✔ ${key} already holds this value in ${where}`))
+  return EXIT.done
+}
+
 /**
  * `dt env [<module>] [--json]` — every key each installed module needs, with whether it is required, its
  * state and the layer it is read from (shell, this workspace's .env, the user file, or an item's default).
- * Never a value. Exit 0; 2 usage.
+ * Never a value. With `set`, `add`, `unset` or `move`, the one writer (`writeVerb`). Exit 0; 2 usage.
  */
-export async function envCommand(args: string[]): Promise<number> {
+export async function envCommand(args: string[], { io = null }: { io?: Term | null } = {}): Promise<number> {
   const json = args.includes("--json")
   const positional = args.filter(a => !a.startsWith("--"))
+  if (positional[0] && VERBS.has(positional[0])) {
+    const verb = positional[0]
+    const rest = [...args]
+    rest.splice(args.indexOf(verb), 1)
+    const tty = !!io || !!(process.stdin.isTTY && process.stdout.isTTY)
+    const term = io ?? (tty && !rest.includes("--stdin") ? ttyIO() : null)
+    try {
+      return await writeVerb(verb, rest, term)
+    } catch (e) {
+      if (!(e instanceof EnvRefusal)) throw e
+      console.error(`✖ ${e.message}`)
+      return e.exit
+    } finally {
+      if (term && term !== io) term.close()
+    }
+  }
   if (positional.length > 1) {
-    console.error("✖ usage: dt env [<module>] [--json]")
+    console.error("✖ usage: dt env [<module>] [--json] · dt env set|add|unset|move …")
     return EXIT.usage
   }
   const ws = await openWorkspace()

@@ -18,6 +18,7 @@ import { leftoverTemps } from "./leftoverTemps.ts"
 import { envDeclarations, isSecretPath } from "./secretKeys.ts"
 import type { EnvDecl } from "./secretKeys.ts"
 import { setEnvValues, unsetEnvValue } from "./setEnvValues.ts"
+import { parseEnvValues } from "../../workspace/parseEnvValues.ts"
 import { writeEnvAtomic } from "./writeEnvAtomic.ts"
 
 /**
@@ -51,10 +52,16 @@ export interface EnvWriteResult {
   reach?: string
   /** a storage path names the key: `dt compile` picks the change up */
   recompile: boolean
+  /** whether the file changed (false: it already held this, or did not hold the key) */
+  changed: boolean
+  /** a rows key: its row count after the write, or the rows an unset removed */
+  rows?: number
 }
 
 export interface EnvWriteOptions {
   layer?: EnvLayer
+  /** a rows key: append the value's rows to what the target file holds, never replace it whole */
+  append?: boolean
   /** the shell layer the result is read against; the process's own by default */
   processEnv?: NodeJS.ProcessEnv
   /** a test seam: runs after the plan and before the write */
@@ -202,7 +209,7 @@ function resultOf(
   key: string,
   layer: EnvLayer,
   processEnv: NodeJS.ProcessEnv,
-  reach?: string
+  { changed = false, reach, rows }: { changed?: boolean; reach?: string; rows?: number } = {}
 ): EnvWriteResult {
   const lv = layeredEnv(ws, processEnv).get(key)
   const item = itemsOf(ws, key)[0]
@@ -212,8 +219,19 @@ function resultOf(
     state = probe(item, flatEnv(ws, processEnv), platformOf(ws)).status
     if (!lv && item.fields.needed === "optional" && item.fields.default !== undefined) source = "default"
   }
-  return { key, layer, state, source, ...(reach ? { reach } : {}), recompile: storageNames(ws, key).length > 0 }
+  return {
+    key,
+    layer,
+    state,
+    source,
+    ...(reach && changed ? { reach } : {}),
+    recompile: storageNames(ws, key).length > 0,
+    changed,
+    ...(rows !== undefined ? { rows } : {}),
+  }
 }
+
+const rowCount = (v: string | undefined): number => (v ?? "").split("\n").filter(r => r.trim() !== "").length
 
 /** A change to the user file reaches every workspace without its own value (ENV D16). */
 export const REACH = {
@@ -232,8 +250,23 @@ export function setEnv(ws: Workspace, key: string, value: string, opts: EnvWrite
   const layer = targetLayer(ws, key, decls, opts.layer)
   checkValue(ws, key, value, decls, layer)
   const target = safeTarget(ws, layer)
-  const changed = rewrite(target, text => setEnvValues(text, { [key]: value }).text, opts._afterPlan)
-  return resultOf(ws, key, layer, opts.processEnv ?? process.env, layer === "user" && changed ? REACH.set : undefined)
+  let written = value
+  const changed = rewrite(
+    target,
+    text => {
+      // a rows key grows by its new rows; the rows another file holds are never copied in (ENV D16, D22)
+      const held = opts.append ? parseEnvValues(text.replace(/^\uFEFF/, "")).get(key) : undefined
+      written = present(held) ? `${held}\n${value}` : value
+      return setEnvValues(text, { [key]: written }).text
+    },
+    opts._afterPlan
+  )
+  const rows = decls.some(d => d.input === "rows") ? rowCount(written) : undefined
+  return resultOf(ws, key, layer, opts.processEnv ?? process.env, {
+    changed,
+    reach: layer === "user" ? REACH.set : undefined,
+    rows,
+  })
 }
 
 /**
@@ -241,7 +274,7 @@ export function setEnv(ws: Workspace, key: string, value: string, opts: EnvWrite
  * refused: "unset it in your shell".
  */
 export function unsetEnv(ws: Workspace, key: string, opts: EnvWriteOptions = {}): EnvWriteResult {
-  declared(ws, key)
+  const decls = declared(ws, key)
   const processEnv = opts.processEnv ?? process.env
   let layer = opts.layer
   if (!layer) {
@@ -254,8 +287,21 @@ export function unsetEnv(ws: Workspace, key: string, opts: EnvWriteOptions = {})
     }
   }
   const target = safeTarget(ws, layer)
-  const changed = rewrite(target, text => unsetEnvValue(text, key).text, opts._afterPlan)
-  return resultOf(ws, key, layer, processEnv, layer === "user" && changed ? REACH.unset : undefined)
+  let rows = 0
+  const changed = rewrite(
+    target,
+    text => {
+      const out = unsetEnvValue(text, key)
+      rows = out.rows
+      return out.text
+    },
+    opts._afterPlan
+  )
+  return resultOf(ws, key, layer, processEnv, {
+    changed,
+    reach: layer === "user" ? REACH.unset : undefined,
+    ...(decls.some(d => d.input === "rows") ? { rows } : {}),
+  })
 }
 
 /**
@@ -298,5 +344,7 @@ export function moveEnv(
     )
   }
   const processEnv = opts.processEnv ?? process.env
-  return keys.map(k => resultOf(ws, k, to, processEnv, to === "user" ? REACH.set : REACH.unset))
+  return keys.map(k =>
+    resultOf(ws, k, to, processEnv, { changed: true, reach: to === "user" ? REACH.set : REACH.unset })
+  )
 }
