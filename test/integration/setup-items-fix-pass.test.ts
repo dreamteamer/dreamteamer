@@ -69,12 +69,98 @@ const writeItem = (dir: string, name: string, fields: Record<string, unknown>) =
   fs.writeFileSync(path.join(dir, "env-setup-items", `${name}.env-setup-item.yaml`), dump(fields))
 }
 
+/** A synthetic extension package in node_modules, declared in the workspace's dependencies. */
+const install = (root: string, name: string, entry: string): string => {
+  const dir = path.join(root, "node_modules", name)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({
+      name,
+      version: "1.0.0",
+      type: "module",
+      dreamteamer: { extension: "./entry.js" },
+      files: ["entry.js", "env-setup-items"],
+    })
+  )
+  fs.writeFileSync(path.join(dir, "entry.js"), entry)
+  const pkgFile = path.join(root, "package.json")
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
+  pkg.dependencies = { ...pkg.dependencies, [name]: "1.0.0" }
+  fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, "\t") + "\n")
+  return dir
+}
+
 const compiled = (root: string) => {
   const c = run(root, ["compile"])
   assert.equal(c.code, 0, c.stderr + c.stdout)
   git(root, ["add", "-A"])
   git(root, ["commit", "-qm", "fixture"])
 }
+
+const setupLine = (out: string, unit: string): string =>
+  (out.split("setup:\n")[1] ?? "").split("\n").find(l => new RegExp(`›\\s${unit}\\s|^ {2}${unit}\\s`).test(l)) ?? ""
+const block = (out: string, name: string): string => {
+  const lines = out.split("\n")
+  const at = lines.findIndex(l => l.startsWith(`${name} — `))
+  if (at === -1) return ""
+  const rest = lines.slice(at + 1)
+  const end = rest.findIndex(l => !l.startsWith("  "))
+  return [lines[at], ...rest.slice(0, end === -1 ? rest.length : end)].join("\n")
+}
+const listed = (root: string, env: Record<string, string> = {}) => {
+  const r = run(root, ["list", "env-setup-items", "--json"], env)
+  assert.equal(r.code, 0, r.stderr)
+  return { by: Object.fromEntries(JSON.parse(r.stdout).map(x => [x.id.split("/").pop(), x])), ms: r.ms }
+}
+const setupRun = (root: string, id: string, env: Record<string, string> = {}) => {
+  const r = run(root, ["next", `env-setup-items/${id}`, "--json"], env)
+  assert.equal(r.code, 0, r.stderr)
+  return { cmd: JSON.parse(r.stdout).commands.find(c => c.name === "setup/run"), ms: r.ms }
+}
+
+const EVIDENCE = '{ at: "2026-01-01T00:00:00.000Z" }'
+
+test("cr-dt-011 ts1 dup: an inspect that reports one check id twice, ready then blocked, reads blocked in every verb", () => {
+  const root = tmpWorkspace()
+  const pkg = install(
+    root,
+    "@synthetic/ts1-twice",
+    `export const apiVersion = 1
+const dup = () => ({ checks: [
+  { id: "ts1-dup.x", status: "ready", title: "dup", detail: "first", evidence: ${EVIDENCE} },
+  { id: "ts1-dup.x", status: "blocked", title: "dup", detail: "second" },
+] })
+export default () => ({ setup: [{ id: "ts1-dup", version: 1, inputs: [], inspect: dup, plan: () => ({}) }] })
+`
+  )
+  writeItem(pkg, "dup-item", { name: "Dup item", kind: "cache", check: "ts1-dup.x" })
+  compiled(root)
+
+  const l = listed(root).by["dup-item"]
+  assert.equal(l.state, "blocked", JSON.stringify(l))
+  assert.equal(l.detail, "second")
+  const s = setupStatusOf(root)
+  assert.equal(s.out.items.find(i => i.id.endsWith("/dup-item")).state, "blocked")
+  const line = s.out.lines.find(x => x.unit === "ts1-dup")
+  assert.equal(line.state, "blocked")
+  assert.deepEqual(
+    line.checks.filter(c => c.id === "ts1-dup.x").map(c => c.status),
+    ["blocked"],
+    "one check id, one row"
+  )
+  const n = setupRun(root, "ts1-twice/dup-item").cmd
+  assert.deepEqual(n.done, [], "never done, as on a ready item")
+  assert.deepEqual(n.eligible, ["ts1-twice/dup-item"])
+  assert.match(setupLine(run(root, ["status"]).stdout, "ts1-dup"), /blocked\s+dup — second/)
+  const d = block(run(root, ["doctor"]).stdout, "ts1-dup")
+  assert.match(d, /^ts1-dup — UNAVAILABLE/, d)
+  assert.deepEqual(
+    d.split("\n").filter(r => /\sdup {2}/.test(r)),
+    ["  ✖ dup  second"],
+    "one row for the id, in its worse state"
+  )
+})
 
 test("cr-dt-011 ts1 secret path: a secret-path key's value is in no read and no refusal, whether it names nothing, a folder or an open file", () => {
   const root = tmpWorkspace()
