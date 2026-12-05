@@ -8,6 +8,7 @@ export class SecretTemplateError extends Error {
   readonly key: string
   constructor(key: string) {
     super(`\${env:${key}} names a secret — a secret or a secret file's path is never rendered into a path or an output`)
+    this.name = "SecretTemplateError"
     this.key = key
   }
 }

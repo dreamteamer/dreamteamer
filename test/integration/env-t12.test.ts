@@ -112,3 +112,28 @@ test("cr-dt-012 p-dt-env-names-the-collection: dt env's footer and dt env --help
   for (const key of ["LAYERS_KEY", "LAYERS_HOME", "LAYERS_LANG", "LAYERS_TOKEN"])
     assert.equal(rows.find(r => r.key === key)?.item, `env/${key}`, key)
 })
+
+test("cr-dt-012 t12 secret-template-error: a template naming a secret key throws SecretTemplateError by name, exported from the package entry", async () => {
+  const api = await import("../../src/api.ts")
+  const ctx = {
+    env: new Map([["LAYERS_TOKEN", "tok-t12-synthetic"]]),
+    workspaceFolder: "/synthetic",
+    declared: ["LAYERS_TOKEN"],
+    secret: new Set(["LAYERS_TOKEN"]),
+  }
+  // the source entry and the built one plan 3's host imports
+  const built = await import(new URL("../../dist/api.js", import.meta.url).href)
+  for (const entry of [api, built] as (typeof api)[]) {
+    assert.equal(typeof entry.SecretTemplateError, "function", "exported")
+    let thrown: unknown
+    try {
+      entry.renderTemplate("${env:LAYERS_TOKEN}/x", ctx)
+    } catch (e) {
+      thrown = e
+    }
+    assert.ok(thrown instanceof entry.SecretTemplateError, String(thrown))
+    assert.equal((thrown as Error).name, "SecretTemplateError")
+    assert.equal((thrown as { key: string }).key, "LAYERS_TOKEN")
+    assert.doesNotMatch(String(thrown), /tok-t12-synthetic/)
+  }
+})

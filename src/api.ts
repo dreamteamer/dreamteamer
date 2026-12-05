@@ -100,7 +100,7 @@ export const engineBin = fileURLToPath(new URL("../bin/dreamteamer.js", import.m
 export const engineRoot = path.dirname(path.dirname(engineBin))
 
 export { envContext } from "./workspace/envContext.ts"
-export { renderTemplate } from "./workspace/renderTemplate.ts"
+export { renderTemplate, SecretTemplateError } from "./workspace/renderTemplate.ts"
 export { parseEnvValues } from "./workspace/parseEnvValues.ts"
 // the one template grammar (`{{ field | filter:arg }}`): what a surface renders `record_title`,
 // `display.record.subtitle`, `card_title` and `item_title` with, so no surface keeps a second parser
