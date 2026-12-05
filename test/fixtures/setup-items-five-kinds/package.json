@@ -1,7 +1,7 @@
 {
 	"name": "@synthetic/five-kinds",
 	"version": "1.0.0",
-	"description": "A synthetic package with one setup item of each kind, a cache that builds a helper and that helper's permission: no vendor.",
+	"description": "One setup item of each kind, a cache that builds a helper and its permission: synthetic, no vendor.",
 	"type": "module",
 	"dreamteamer": {
 		"extension": "./entry.js"

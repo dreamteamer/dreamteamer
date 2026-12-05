@@ -93,7 +93,7 @@ export function recordsCommand(
         )
         return 1
       }
-      const { fields, file } = store.read(collection, id)
+      const { fields, file } = store.read(collection, id, { computed: true })
       // descriptor v2: a record older than the `created` stamp still answers it — read, never written
       const created = store.createdOf(collection, id, fields, file)
       if (created !== undefined && fields.created === undefined) fields.created = created

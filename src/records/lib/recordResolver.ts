@@ -24,7 +24,8 @@ export function recordResolver(store: Store): (ref: string) => Fields | null {
     const parsed = parseRef(ref, store.namespaces)
     if (parsed) {
       try {
-        const { fields } = store.read(parsed.collection, parsed.id)
+        // the computed fields a binding's predicate may read (an item's `state`), when a reader installed them
+        const { fields } = store.read(parsed.collection, parsed.id, { computed: true })
         target = { ...fields, id: parsed.id }
       } catch {
         /* dangling ref or unknown collection — narrows, never widens */

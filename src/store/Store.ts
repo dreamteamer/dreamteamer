@@ -75,6 +75,12 @@ export class Store {
   _repos: string[]
   _relations: ReturnType<typeof relationsOf>
   _addedDates: Map<string, Map<string, string>>
+  /**
+   * A reader's computed fields, filled only for a read that passes `{ computed: true }` (cr-dt-011):
+   * installed by the verbs that show them (get, list, next), never by check, compile, fmt or a write.
+   * None by default, so a store this module builds alone fills nothing.
+   */
+  computed: ((collection: string, id: string, fields: Fields) => Fields) | null = null
   constructor({ root, pkg }: { root: string; pkg?: unknown }) {
     this.root = root
     this.runtime = runtimeDir(root)
@@ -468,11 +474,17 @@ export class Store {
     return vouched(this, collection, id)
   }
 
-  read(collection: string, id: string): { fields: Fields; file: string } {
+  read(collection: string, id: string, opts: { computed?: boolean } = {}): { fields: Fields; file: string } {
     const d = this.descriptor(collection)
     const file = this.ids(collection).get(id)
     if (!file) throw new Error(`${collection}/${id}: no such record`)
-    return { fields: parseRecord(file, d, bodyField(d)), file, descriptor: d } as { fields: Fields; file: string }
+    const fields = this.fill(collection, id, parseRecord(file, d, bodyField(d)), opts)
+    return { fields, file, descriptor: d } as { fields: Fields; file: string }
+  }
+
+  /** The record as read, plus the computed fields when the read asks for them and a reader installed them. */
+  fill(collection: string, id: string, fields: Fields, { computed = false }: { computed?: boolean } = {}): Fields {
+    return computed && this.computed ? this.computed(collection, id, fields) : fields
   }
 
   /**
@@ -499,11 +511,14 @@ export class Store {
    * list-path reader: ONE directory walk for the whole collection (review finding 2:
    * per-id read() re-walked the dir — O(N²) lists, 46s at 3k records).
    */
-  *readAll(collection: string): Generator<{ id: string; fields: Fields; file: string }> {
+  *readAll(
+    collection: string,
+    opts: { computed?: boolean } = {}
+  ): Generator<{ id: string; fields: Fields; file: string }> {
     const d = this.descriptor(collection)
     const bf = bodyField(d)
     for (const [id, file] of this.ids(collection)) {
-      yield { id, file, fields: parseRecord(file, d, bf) }
+      yield { id, file, fields: this.fill(collection, id, parseRecord(file, d, bf), opts) }
     }
   }
 

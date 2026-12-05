@@ -1,7 +1,8 @@
 // @synthetic/five-kinds: one unit, `five`, whose own checks and actions back two of its package's
 // setup items (the cache's check and action). The rest of its items are probed by the engine, and the
 // permission item is the owner's act: the unit has no action for it. Every apply call is appended to
-// FIVE_LOG (when set), so a test can prove which actions ran and which never did.
+// FIVE_LOG (when set), so a test can prove which actions ran and which never did; every inspect call
+// is appended to FIVE_INSPECT_LOG (when set), with the verb that made it.
 import fs from "node:fs"
 import path from "node:path"
 
@@ -19,6 +20,10 @@ const modelOf = ctx => (ctx.env?.FIVE_HOME ? path.resolve(ctx.root, ctx.env.FIVE
 const tunedOf = ctx => (ctx.env?.FIVE_HOME ? path.resolve(ctx.root, ctx.env.FIVE_HOME, "tuned") : null)
 
 function inspect(ctx) {
+  if (ctx.env?.FIVE_INSPECT_LOG) {
+    const verb = process.argv.slice(2).find(a => !a.startsWith("-")) ?? "?"
+    fs.appendFileSync(ctx.env.FIVE_INSPECT_LOG, `${verb}\n`)
+  }
   const model = modelOf(ctx)
   const tuned = tunedOf(ctx)
   return {
