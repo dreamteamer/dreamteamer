@@ -126,6 +126,7 @@ export { updateCheck } from "./update/updateCheck.ts"
 // declared packages installed at another version than the checkout pins (a pulled upgrade) — `dt install` fixes them
 export { installDrift } from "./install/installDrift.ts"
 export { KINDS } from "./compile/consts.ts"
+export { setupStatus } from "./setup/items/setupStatus.ts"
 export { MANAGED_BLOCKS } from "./doctor/consts.ts"
 export { createCollection } from "./collections/createCollection.ts"
 export { removeCollection } from "./collections/removeCollection.ts"

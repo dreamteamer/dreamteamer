@@ -107,6 +107,19 @@ test("cr-dt-011 line 9: dt next reads a binding gated on state: done on a ready 
   const missing = read("five-home")
   assert.deepEqual(missing.eligible, ["five-kinds/five-home"])
   assert.deepEqual(missing.done, [])
+  // the engine's own commands: /setup:run per record, gated on state; /setup:doctor and /setup:status per collection
+  const engine = (id: string) =>
+    JSON.parse(run(f.root, ["next", `env-setup-items/five-kinds/${id}`, "--json"], env).stdout).commands
+  const names = engine("five-key").map(c => c.name)
+  for (const n of ["setup/run", "setup/doctor", "setup/status"]) assert.ok(names.includes(n), `${n} in ${names}`)
+  const runOn = (id: string) => engine(id).find(c => c.name === "setup/run")
+  assert.deepEqual(runOn("five-key").done, ["five-kinds/five-key"], "/setup:run is done on a ready item")
+  assert.deepEqual(runOn("five-home").eligible, ["five-kinds/five-home"], "and available on a missing one")
+  assert.equal(engine("five-home").find(c => c.name === "setup/doctor").scope, "collection")
+  assert.match(
+    run(f.root, ["next", "env-setup-items/five-kinds/five-home"], env).stdout,
+    /setup\/run {2}\[record\] {2}1\/1 eligible/
+  )
   assert.equal(treeHash(f.root), before, "no file changed between the reads")
 })
 
@@ -244,4 +257,62 @@ test("cr-dt-011 check no inspect: check, compile and fmt never run a unit's insp
   )
   assert.notEqual(run(f.root, ["set", "env-setup-items/five-kinds/five-key", "description=x"], env).code, 0)
   assert.doesNotMatch(fs.readFileSync(shipped, "utf8"), /^(state|detail|verified|next|module):/m)
+})
+
+test("cr-dt-011 setupStatus offline: setupStatus makes no network call, writes no file, and reads the states dt list reads", () => {
+  const f = fiveKinds()
+  const log = path.join(scratch, "denied.log")
+  fs.rmSync(log, { force: true })
+  const before = treeHash(f.root)
+  const api = path.join(ENGINE_ROOT, "dist", "api.js")
+  const r = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      DENY,
+      "--input-type=module",
+      "-e",
+      `const api = await import(${JSON.stringify(api)}); const ws = await api.openWorkspace(process.cwd()); process.stdout.write(JSON.stringify(api.setupStatus(ws)))`,
+    ],
+    {
+      cwd: f.root,
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", HOME: path.join(f.root, ".home"), DENY_LOG: log },
+    }
+  )
+  assert.equal(r.status, 0, r.stderr)
+  const out = JSON.parse(r.stdout)
+  assert.equal(treeHash(f.root), before, "setupStatus wrote nothing")
+  assert.equal(readFile(scratch, "denied.log") ?? "", "", "no network call was attempted")
+  assert.ok(!Number.isNaN(Date.parse(out.takenAt)))
+  assert.ok(
+    out.lines.some(l => l.unit === "five"),
+    "the status lines are dt status's"
+  )
+  const listed = JSON.parse(run(f.root, ["list", "env-setup-items", "--json"], { PATH: process.env.PATH ?? "" }).stdout)
+  assert.deepEqual(
+    Object.fromEntries(out.items.map(i => [i.id, i.state])),
+    Object.fromEntries(listed.map(i => [i.id, i.state]))
+  )
+  const model = out.items.find(i => i.id === "five-kinds/five-model")
+  assert.equal(model.download.licence, "MIT")
+  const access = out.items.find(i => i.id === "five-kinds/five-access")
+  assert.equal(access.performer, "owner")
+  assert.match(
+    access.instruction,
+    /^System Settings › Privacy & Security › Full Disk Access: switch on FiveHelper, and no other program\./
+  )
+  for (const i of out.items)
+    assert.deepEqual(Object.keys(i).sort(), [
+      "detail",
+      "download",
+      "evidence",
+      "id",
+      "instruction",
+      "kind",
+      "module",
+      "needed",
+      "performer",
+      "state",
+    ])
 })

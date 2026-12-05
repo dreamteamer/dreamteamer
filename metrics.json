@@ -25,6 +25,8 @@
 		"surface.collections": 10,
 		"surface.skills": 1,
 		"surface.agents": 1,
+		"surface.commands": 3,
+		"surface.command-bindings": 3,
 		"prose.skill-lines": 4591
 	},
 	"formatting": "code.total is counted on Prettier-formatted source (.prettierrc) since 2026-11-13: the reformat alone multiplied it by 1.499 (11251 -> 16863 on identical code), so the budget was scaled by that factor (11975 -> 17949) and keeps the same headroom. No other budget moved."

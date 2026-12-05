@@ -113,6 +113,33 @@ in step 1). A `ready` line with no `verified` date means local facts only; say s
 changed on disk (`git status`) and what was committed (every engine commit is scoped and says what it
 holds — nothing else was committed).
 
+## setup items — one requirement, one record
+
+A module lists what it needs from the machine as `env-setup-items` records: a key (`env-var`), a
+folder or file a key names (`path`), an executable (`tool`), bytes fetched or built (`cache`), an
+operating-system grant to one program (`permission`). Each folds into its unit's `dt status` line and
+is its own `dt doctor` row. `dt list env-setup-items` shows each with its `state` on THIS machine —
+computed by that read, never stored, so a clone reads its own machine:
+
+| state | means |
+|---|---|
+| **ready** · **configured** · **unverified** · **missing** · **blocked** | as for a unit (step 1), for this one requirement |
+| **no-evidence** | its unit reports no check of the name the item gives — never read it as ready |
+| **declared** | nothing checks it here; say so, never call it done |
+| **not-needed-here** | its `os` or `arch` excludes this machine |
+
+- `/setup:run env-setup-items/<id>` — or `dt next env-setup-items/<id>` — runs what the item's `next`
+  says: `dt setup <unit> --item <name> [--input <KEY>=<value>]`. Only that item and the items of its
+  unit it depends on run, each with its own consent; the unit's other steps are listed, not offered. A
+  dependency in another unit is printed with its state and its own command; set it up first.
+- A `cache` item prints its download facts — source, size, licence, revision or checksum — above the
+  consent prompt: read them to the person before their yes.
+- **A `permission` item is the owner's act.** `dt setup` prints the engine's instruction (which
+  program, which grant, nothing broader) and runs nothing for it, under any flag. Hand the instruction
+  over as printed; never grant it, and never propose the grant for a terminal, an editor, node or an
+  agent instead of the program named.
+- `/setup:doctor` and `/setup:status` are `dt doctor` and `dt status` for the whole machine.
+
 ## writing a unit (module authors)
 
 A module declares `setup: [{ id, version: 1, inputs, inspect, plan, apply? }]` in its extension
@@ -122,3 +149,11 @@ and a preview. An action carrying `env: { KEY: value }` is the engine's to perfo
 file the engine writes for a unit; `apply` performs every other previewed action and refuses a stale
 preview. A verify action writes a dated receipt the next inspect reads. The engine
 never learns the module's name; `dt status` and `dt doctor` render whatever the unit reports.
+
+A package with no code ships its requirements as items alone: `env-setup-items/<name>.env-setup-item.yaml`,
+compiled to `<module>/<name>`. The engine probes an item's key, path or tool itself; `check:` names
+the unit check that is its evidence instead, and `action:` the unit action that sets it up (`dt get
+collections/env-setup-items` lists every field). A package with no unit gets one under its short
+name; beside several units an item names its `unit:`. Compile refuses an item that breaks a rule,
+naming it — a permission names no action, grants only to a program the package's own cache builds,
+and never to a terminal, shell, editor, interpreter or agent.

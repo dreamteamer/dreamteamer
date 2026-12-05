@@ -76,7 +76,7 @@ describe("what the harness or one command already supplies is not listed", () =>
       const text = readFile(ws.root, f)
       assert.match(
         text,
-        /^VERBS — `dt next <collection>\[\/<id>\]` names the commands bound to a record and the state that makes each available\. Collections with bound commands: hr\/positions\.$/m,
+        /^VERBS — `dt next <collection>\[\/<id>\]` names the commands bound to a record and the state that makes each available\. Collections with bound commands: env-setup-items · hr\/positions\.$/m,
         f
       )
       assert.doesNotMatch(text, /available when|VERBS BOUND TO COLLECTIONS|name set/, f)
