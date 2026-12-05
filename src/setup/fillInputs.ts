@@ -1,6 +1,6 @@
 import os from "node:os"
 import type { SetupInput, SetupInputs, SetupUnit } from "../types.ts"
-import { itemKey, secretPathProblem } from "./lib/secretPathProblem.ts"
+import { secretPathProblem } from "./lib/secretPathProblem.ts"
 import { expandHome, usage } from "./setup.ts"
 import type { InputFlag, InputProblem, SetupIO } from "./types.ts"
 
@@ -166,10 +166,9 @@ export async function fillInputs(
       if (i.kind === "secret-path") {
         // a flag's bad value is the caller's to fix (usage, strict); one the environment or a default holds
         // is reported on the unit's line and left unfilled, whoever runs
-        const hidden = itemKey(u, i.env)
-        const problem = secretPathProblem(value as string, hidden)
+        const problem = secretPathProblem(i.env ?? i.id, value as string)
         if (problem && given.length) {
-          refuse(hidden ? `--input ${i.id}: ${problem}` : `--input ${i.id}=${problem}`, {
+          refuse(`--input ${i.id}=…: ${problem}`, {
             unit: u.id,
             id: i.id,
             reason: problem,

@@ -19,9 +19,15 @@ export function readmeText({
     "",
     "```bash",
     `dt install ${pkgName}`,
-    ...(extension ? [`dt setup ${id} --input token=<token>   # writes ${key} into .env`] : []),
+    ...(extension ? [`dt env set ${key}   # in a terminal: typed at a hidden prompt, never on a command line`] : []),
     "```",
     "",
+    ...(extension
+      ? [
+          `${key} is a secret: set it with \`dt env set ${key}\` in a terminal, or on Modules › ${id} › Environment in the app — never with --input.`,
+          "",
+        ]
+      : []),
     "## Developing it",
     "",
     "```bash",

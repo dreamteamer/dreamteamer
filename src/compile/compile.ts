@@ -8,6 +8,7 @@ import { ensureEnvExample } from "./lib/ensureEnvExample.ts"
 import { namespaceProblems } from "./lib/namespaceProblems.ts"
 import { normalizeNamespaces } from "../record/normalizeNamespaces.ts"
 import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
+import { unrenderedNames } from "../setup/lib/secretKeys.ts"
 import { manifestKeys, manifestNames } from "../setup/lib/manifestKeys.ts"
 import { placedRecords } from "../record/placedRecords.ts"
 import { storageOf } from "../record/storageOf.ts"
@@ -653,6 +654,8 @@ export function compile(ws: Workspace): 0 {
     env: new Map([...layered].map(([k, v]) => [k, v.value])),
     workspaceFolder: root,
     declared: new Set([...declaredVars, ...requestedVars.keys()]),
+    // a storage path naming a secret or a secret file's path is refused, as `dt resolve` refuses it
+    secret: unrenderedNames(ws),
   }
   for (const [k, mods] of declaredEnv) {
     if (layered.has(k) || quietKeys.get(k)) continue

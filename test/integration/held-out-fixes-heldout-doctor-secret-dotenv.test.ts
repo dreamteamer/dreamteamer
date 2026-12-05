@@ -78,10 +78,10 @@ describe("held-out: dt doctor refuses a secret-path that .env holds", () => {
       assert.match(text.stdout, /probe — DEGRADED/)
       assert.match(
         text.stdout,
-        / {2}⚠ token file {2}.*tok is readable by other users — chmod 600 .*tok — fix: dt setup probe --input token=/
+        / {2}⚠ token file {2}PROBE_TOKEN_PATH names a file others can read — chmod 600 the file it names — fix: dt setup probe --input token=/
       )
       const cap = doctorProbe(ws.root)
-      const row = refusedRow(cap.checks, /readable by other users — chmod 600/)
+      const row = refusedRow(cap.checks, /names a file others can read — chmod 600/)
       assert.ok(row, `no refused row in ${JSON.stringify(cap.checks)}`)
       assert.equal(row.state, "warn")
       assert.match(String(row.fix), /^dt setup probe --input token=/)
@@ -92,11 +92,11 @@ describe("held-out: dt doctor refuses a secret-path that .env holds", () => {
       )
       assert.ok(!cap.checks.some(c => /present \(never read\)/.test(String(c.detail))), JSON.stringify(cap.checks))
       // status says the same thing about the same file
-      assert.ok(refusedRow(statusProbe(ws.root).checks, /readable by other users — chmod 600/))
+      assert.ok(refusedRow(statusProbe(ws.root).checks, /names a file others can read — chmod 600/))
       // owner-only: no refused row, and the unit sees the file
       fs.chmodSync(loose, 0o600)
       const ok = doctorProbe(ws.root)
-      assert.equal(refusedRow(ok.checks, /readable by other users/), undefined, JSON.stringify(ok.checks))
+      assert.equal(refusedRow(ok.checks, /names a file others can read/), undefined, JSON.stringify(ok.checks))
       const tokenRow = ok.checks.find(c => /present \(never read\)/.test(String(c.detail)))
       assert.ok(tokenRow, JSON.stringify(ok.checks))
       assert.equal(tokenRow.state, "ok")

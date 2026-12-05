@@ -96,3 +96,7 @@ export function envDeclarations(ws: Workspace): Map<string, EnvDecl[]> {
 /** The keys whose value is a secret (ENV D8), from every declaration in the workspace. */
 export const secretNames = (ws: Workspace): Set<string> =>
   new Set([...envDeclarations(ws)].filter(([k, d]) => isSecret(k, d)).map(([k]) => k))
+
+/** The keys no template renders: a secret, or a secret file's path (`renderTemplate` refuses them). */
+export const unrenderedNames = (ws: Workspace): Set<string> =>
+  new Set([...envDeclarations(ws)].filter(([k, d]) => isSecret(k, d) || isSecretPath(k, d)).map(([k]) => k))

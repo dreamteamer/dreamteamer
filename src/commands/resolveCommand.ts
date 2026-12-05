@@ -1,6 +1,6 @@
 import { Store } from "../store/Store.ts"
 import { envContext } from "../workspace/envContext.ts"
-import { renderTemplate } from "../workspace/renderTemplate.ts"
+import { renderTemplate, SecretTemplateError } from "../workspace/renderTemplate.ts"
 import { splitRef } from "../record/splitRef.ts"
 import { openWorkspace } from "../openWorkspace.ts"
 
@@ -19,6 +19,17 @@ import { openWorkspace } from "../openWorkspace.ts"
  * against — which keeps `dt resolve '${env:K}'` working before the first compile.
  */
 export async function resolveCommand(args: string[]): Promise<number> {
+  try {
+    return await resolveIt(args)
+  } catch (e) {
+    // a secret or a secret file's path is refused as a usage error: nothing printed but the key (exit 2)
+    if (!(e instanceof SecretTemplateError)) throw e
+    console.error(`✖ ${e.message}`)
+    return 2
+  }
+}
+
+async function resolveIt(args: string[]): Promise<number> {
   const ws = await openWorkspace()
   const [target, field] = args
   if (!target)

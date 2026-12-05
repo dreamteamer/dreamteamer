@@ -74,7 +74,7 @@ describe("dt add modules — a publishable scaffold", () => {
     // live, and its unit reads missing with the fix line whole
     assert.equal(ws.dt("compile").code, 0)
     const s = ws.dt("status")
-    assert.match(s.stdout, /acme\s+configured\s+ACME_TOKEN missing\s+→ dt setup acme --input token=<token>/)
+    assert.match(s.stdout, /acme\s+configured\s+ACME_TOKEN missing\s+→ dt env set ACME_TOKEN/)
     // and the gate passes before the author writes a line, and so does the scaffolded test
     const gate = ws.dt("check", "modules/acme", "--alone")
     assert.equal(gate.code, 0, gate.stdout + gate.stderr)

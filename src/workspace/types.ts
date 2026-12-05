@@ -69,4 +69,6 @@ export interface EnvContext {
   env: Map<string, string>
   workspaceFolder: string
   declared: string[]
+  /** keys never rendered: a secret, or a secret file's path (cr-dt-012, ENV D8) */
+  secret: ReadonlySet<string>
 }

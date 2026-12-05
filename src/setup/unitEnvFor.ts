@@ -1,6 +1,6 @@
 import os from "node:os"
 import type { SetupCheck, SetupUnit } from "../types.ts"
-import { itemKey, secretPathProblem } from "./lib/secretPathProblem.ts"
+import { secretPathProblem } from "./lib/secretPathProblem.ts"
 import { expandHome } from "./setup.ts"
 
 /**
@@ -18,8 +18,7 @@ export function unitEnvFor(
   const refused: SetupCheck[] = []
   for (const i of unit.inputs ?? []) {
     if (i.kind !== "secret-path" || !i.env || out[i.env] === undefined || String(out[i.env]).trim() === "") continue
-    // a key a setup item declares never has its value printed (the design's "no value is ever printed")
-    const problem = secretPathProblem(expandHome(String(out[i.env]), home), itemKey(unit, i.env))
+    const problem = secretPathProblem(i.env, expandHome(String(out[i.env]), home))
     if (problem) {
       delete out[i.env]
       refused.push({

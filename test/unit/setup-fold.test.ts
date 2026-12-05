@@ -175,7 +175,7 @@ describe("fillInputs — precedence and sharing", () => {
     assert.deepEqual(r.inputs.get("probe"), {})
     await assert.rejects(
       fillInputs([u], { flags: [{ unit: null, id: "token", value: "/no/such/token" }], env: {}, tty: false }),
-      /--input token=\/no\/such\/token: no such file/
+      /--input token=…: \w+ names no file/
     )
   })
   test("a default declared by one input fills every input sharing its env key — a required one on another unit included (D39)", async () => {
@@ -218,7 +218,7 @@ describe("fillInputs — precedence and sharing", () => {
     const r = await fillInputs([u], { flags: [], env: { PROBE_TOKEN_PATH: tok }, tty: false })
     assert.deepEqual(r.inputs.get("probe"), {})
     assert.equal(r.problems.length, 1)
-    assert.match(r.problems[0].reason, /readable by other users — chmod 600/)
+    assert.match(r.problems[0].reason, /names a file others can read — chmod 600/)
   })
   test("two inputs naming one env key are one input (D39); a bare id across units with different env is ambiguous", async () => {
     const files = unit("files", [{ id: "files_folder", kind: "path", env: "FILES_FOLDER" }])

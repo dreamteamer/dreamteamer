@@ -211,7 +211,7 @@ describe("dt init — an invalid secret-path from the environment is reported", 
       killSignal: "SIGKILL",
     })
     assert.equal(r.status, 3, r.stdout + r.stderr)
-    assert.match(r.stdout + r.stderr, /✖ token — .*no-such-token: no such file/)
+    assert.match(r.stdout + r.stderr, /✖ token — \w+ names no file/)
     assert.match(r.stdout + r.stderr, /needs input: token/)
   })
 })
