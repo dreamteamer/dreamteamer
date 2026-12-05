@@ -196,6 +196,8 @@ test("cr-dt-011 no old kind shipped: no file the engine ships names env-setup-it
   installFixture(f.root, "setup-items-five-kinds")
   const c = dtWith(f.root, {}, "compile")
   assert.equal(c.code, 0, c.stderr + c.stdout)
+  // the engine's own descriptor gives the person nothing to fix: no inflector warning about `env`
+  assert.doesNotMatch(c.stderr + c.stdout, /collection env:/)
   const rows = JSON.parse(dtWith(f.root, {}, "list", "env", "--json").stdout)
   assert.equal(rows.length, 5, JSON.stringify(rows))
   for (const r of rows) {
@@ -204,4 +206,9 @@ test("cr-dt-011 no old kind shipped: no file the engine ships names env-setup-it
     assert.equal(r.unit, "five", r.id)
     assert.equal(r.module, undefined, r.id)
   }
+  // `dt add env` is refused as hand-authored, and names the folder compile reads, never `env/`
+  const add = dtWith(f.root, {}, "add", "env", "SOME_KEY")
+  assert.notEqual(add.code, 0)
+  assert.match(add.stderr + add.stdout, /env-items\/[^ ]*\.item\.yaml/)
+  assert.doesNotMatch(add.stderr + add.stdout, /\/env\/[^ ]*\.item\.yaml/)
 })
