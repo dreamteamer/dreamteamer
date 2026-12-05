@@ -16,7 +16,7 @@ const inside = (p: string, dir: string): boolean => p === dir || p.startsWith(di
 /**
  * The closed, engine-owned probes (ESI D5): local, synchronous, no network, nothing written. An env-var
  * is set, not empty and inside `values`; a path exists and keeps its rules; a tool is an executable on
- * PATH. A secret's value never reaches the detail. Unset, an optional item with a default reads ready.
+ * PATH. No value reaches the detail, secret or not. Unset, an optional item with a default reads ready.
  */
 export function probe(item: Item, env: Record<string, string | undefined>, platform: Platform): SetupCheck {
   const f = item.fields
@@ -38,11 +38,9 @@ export function probe(item: Item, env: Record<string, string | undefined>, platf
     return f.needed === "optional" && f.default !== undefined
       ? row("ready", `unset; falls back to ${f.default}`)
       : row("missing", `${f.env} is unset`)
-  if (f.kind === "env-var") {
-    if (f.values && !f.values.includes(value))
-      return row("blocked", `${f.env} is ${f.secret ? "a value" : `"${value}"`}, not one of ${f.values.join(" · ")}`)
-    return row("ready", f.values && !f.secret ? `set to ${value}` : "set")
-  }
+  // no detail ever carries the value, secret or not (ESI D5, revised): only that it is set, or outside `values`
+  if (f.kind === "env-var")
+    return f.values && !f.values.includes(value) ? row("blocked", "not one of the allowed values") : row("ready", "set")
   const p = path.resolve(platform.root, expandHome(value, platform.home))
   let st: fs.Stats
   try {

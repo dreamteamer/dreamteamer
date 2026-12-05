@@ -54,7 +54,9 @@ test("cr-dt-011 A5: an env-var value outside its values never reads ready", () =
   }
   assert.equal(at("he").state, "ready")
   assert.equal(at("fr").state, "blocked")
-  assert.match(at("fr").detail, /not one of auto · he · en/)
+  // the detail never carries the value (ESI D5, revised): set, or not one of the allowed values
+  assert.equal(at("fr").detail, "not one of the allowed values")
+  assert.equal(at("he").detail, "set")
   assert.equal(at(undefined).state, "missing")
   assert.equal(at("").state, "missing", "empty is unset")
   const secret = item("token", { kind: "env-var", env: "KIT_TOKEN", values: ["a"], secret: true })
