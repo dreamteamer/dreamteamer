@@ -63,8 +63,8 @@ test("cr-dt-011 h8-surface-budget-counted: one more system collection, engine co
     ],
     [
       "surface.command-bindings",
-      "command-bindings/extra--env-setup-items.command-binding.yaml",
-      "command: commands/setup/run\ncollection: collections/env-setup-items\nscope: collection\n",
+      "command-bindings/extra--env.command-binding.yaml",
+      "command: commands/setup/run\ncollection: collections/env\nscope: collection\n",
       "a fourth engine command-binding",
     ],
   ]

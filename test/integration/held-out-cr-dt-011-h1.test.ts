@@ -15,7 +15,7 @@ test("cr-dt-011 h1-unit-membership: a package with two units whose items omit un
   const dir = install(
     f.root,
     "@synthetic/twin",
-    { type: "module", files: ["entry.js", "env-setup-items"], dreamteamer: { extension: "./entry.js" } },
+    { type: "module", files: ["entry.js", "env-items"], dreamteamer: { extension: "./entry.js" } },
     { "entry.js": extensionEntry(`[${unit("twin-one", "twin-one.x")}, ${unit("twin-two", "twin-two.x")}]`) }
   )
   writeItem(dir, "alpha", { name: "Alpha", kind: "cache", check: "twin-one.x" })
@@ -23,8 +23,8 @@ test("cr-dt-011 h1-unit-membership: a package with two units whose items omit un
   const c = run(f.root, ["compile"])
   assert.notEqual(c.code, 0, `compile accepted items with no unit in a two-unit package:\n${c.stdout}${c.stderr}`)
   const said = c.stdout + c.stderr
-  assert.match(said, /twin\/alpha/, said)
-  assert.match(said, /twin\/beta/, said)
+  assert.match(said, /\balpha\b/, said)
+  assert.match(said, /\bbeta\b/, said)
   assert.match(said, /@synthetic\/twin/, said)
 })
 
@@ -33,7 +33,7 @@ test("cr-dt-011 h1-unit-membership: a unit dropped by the next version leaves it
   const manifest = (version: string, withUnit: boolean) => ({
     version,
     type: "module",
-    files: withUnit ? ["entry.js", "env-setup-items"] : ["env-setup-items"],
+    files: withUnit ? ["entry.js", "env-items"] : ["env-items"],
     dreamteamer: withUnit ? { extension: "./entry.js" } : {},
   })
   const v1 = install(f.root, "@synthetic/fades", manifest("1.0.0", true), {
@@ -42,7 +42,7 @@ test("cr-dt-011 h1-unit-membership: a unit dropped by the next version leaves it
   writeItem(v1, "fade-cache", { name: "Fade cache", kind: "cache", unit: "fade", check: "fade.x" })
   const c1 = run(f.root, ["compile"])
   assert.equal(c1.code, 0, c1.stdout + c1.stderr)
-  const id = "fades/fade-cache"
+  const id = "fade-cache"
   assert.equal(listed(f.root)[id]?.state, "ready", "under v1 its unit's check proves it")
 
   // v2 of the same package: the unit is gone, the item still names it
@@ -62,7 +62,7 @@ test("cr-dt-011 h1-unit-membership: a unit dropped by the next version leaves it
   assert.ok(item, `${id} is listed under v2`)
   assert.equal(item.state, "no-evidence", `dt list reads ${item.state} (${item.detail})`)
 
-  const g = run(f.root, ["get", `env-setup-items/${id}`, "--json"])
+  const g = run(f.root, ["get", `env/${id}`, "--json"])
   assert.equal(g.code, 0, g.stderr)
   const got = JSON.parse(g.stdout)
   const state = got.state ?? got.fields?.state

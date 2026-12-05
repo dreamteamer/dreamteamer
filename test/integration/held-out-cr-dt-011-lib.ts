@@ -1,4 +1,4 @@
-// Shared by the held-out tests of cr-dt-011 (env-setup-items), written by the test stage: the real
+// Shared by the held-out tests of cr-dt-011 (the `env` collection), written by the test stage: the real
 // binary against a workspace under the system temp folder, HOME there too, synthetic packages only.
 import fs from "node:fs"
 import os from "node:os"
@@ -117,9 +117,10 @@ export const ptyRun = (root: string, args: string[], answer: string, env: Record
   return { code: r.status, stdout: (r.stdout ?? "").replace(/\r\n/g, "\n"), stderr: r.stderr ?? "", ms: Date.now() - t }
 }
 
-export const writeItem = (dir: string, name: string, fields: Record<string, unknown>): void => {
-  fs.mkdirSync(path.join(dir, "env-setup-items"), { recursive: true })
-  fs.writeFileSync(path.join(dir, "env-setup-items", `${name}.env-setup-item.yaml`), dump(fields))
+/** One item source, `env-items/<id>.item.yaml`: a key item's id is its key, any other a lowercase slug. */
+export const writeItem = (dir: string, id: string, fields: Record<string, unknown>): void => {
+  fs.mkdirSync(path.join(dir, "env-items"), { recursive: true })
+  fs.writeFileSync(path.join(dir, "env-items", `${id}.item.yaml`), dump(fields))
 }
 
 /** A package in the workspace's node_modules, declared in its package.json, the way npm would leave it. */
@@ -164,8 +165,8 @@ export const doctorBlock = (out: string, name: string): string => {
   return [lines[at], ...rest.slice(0, end === -1 ? rest.length : end)].join("\n")
 }
 export const listed = (root: string, env: Record<string, string> = {}): Record<string, any> => {
-  const r = run(root, ["list", "env-setup-items", "--json"], env)
-  if (r.code !== 0) throw new Error(`dt list env-setup-items --json: exit ${r.code}\n${r.stderr}`)
+  const r = run(root, ["list", "env", "--json"], env)
+  if (r.code !== 0) throw new Error(`dt list env --json: exit ${r.code}\n${r.stderr}`)
   return Object.fromEntries(JSON.parse(r.stdout).map(x => [x.id, x]))
 }
 

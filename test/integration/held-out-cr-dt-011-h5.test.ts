@@ -31,19 +31,24 @@ const verbs = (root: string, id: string, name: string) => {
 test("cr-dt-011 h5-values-edges: an empty value never reads ready, even when values lists the empty string", () => {
   const f = workspace({ compile: false })
   const own = path.join(f.root, "modules", "default")
-  const fields = { name: "Empty pick", kind: "env-var", env: "H5_EMPTY", values: ["", "a", "b"] }
-  writeItem(own, "h5-empty", fields)
+  const fields = { name: "Empty pick", kind: "env-var", values: ["", "a", "b"] }
+  writeItem(own, "H5_EMPTY", fields)
   const c = run(f.root, ["compile"])
   if (c.code !== 0) {
     // refusing a values list that holds the empty string also keeps it from ever reading ready
-    assert.match(c.stdout + c.stderr, /h5-empty/, c.stdout + c.stderr)
+    assert.match(c.stdout + c.stderr, /H5_EMPTY/, c.stdout + c.stderr)
     return
   }
   fs.writeFileSync(path.join(f.root, ".env"), "H5_EMPTY=\n")
   const env = Object.fromEntries(parseEnvValues(fs.readFileSync(path.join(f.root, ".env"), "utf8")))
-  const p = probe({ id: "default/h5-empty", module: "default", fields } as any, env, platform(f.root))
+  // the compiled record carries env equal to its id; the probe reads the record as compiled
+  const p = probe(
+    { id: "H5_EMPTY", module: "default", modules: ["default"], fields: { ...fields, env: "H5_EMPTY" } } as any,
+    env,
+    platform(f.root)
+  )
   assert.notEqual(p.status, "ready", `the probe reads ${p.status}`)
-  const v = verbs(f.root, "default/h5-empty", "Empty pick")
+  const v = verbs(f.root, "H5_EMPTY", "Empty pick")
   assert.notEqual(v.list, "ready", `dt list reads ${v.list}`)
   assert.equal(v.doctorReady, false, v.doctorRow)
   assert.equal(v.statusReady, false, v.statusLine)
@@ -56,16 +61,20 @@ for (const [label, line] of [
   test(`cr-dt-011 h5-values-edges: a value ${label} is judged as parseEnvValues parses it, the same in every verb`, () => {
     const f = workspace({ compile: false })
     const own = path.join(f.root, "modules", "default")
-    const fields = { name: "Lang pick", kind: "env-var", env: "H5_LANG", values: ["he", "en"] }
-    writeItem(own, "h5-lang", fields)
+    const fields = { name: "Lang pick", kind: "env-var", values: ["he", "en"] }
+    writeItem(own, "H5_LANG", fields)
     const c = run(f.root, ["compile"])
     assert.equal(c.code, 0, c.stdout + c.stderr)
     fs.writeFileSync(path.join(f.root, ".env"), `${line}\n`)
     const parsed = parseEnvValues(`${line}\n`).get("H5_LANG")
     const expectReady = parsed !== undefined && parsed.trim() !== "" && fields.values.includes(parsed)
-    const p = probe({ id: "default/h5-lang", module: "default", fields } as any, { H5_LANG: parsed }, platform(f.root))
+    const p = probe(
+      { id: "H5_LANG", module: "default", modules: ["default"], fields: { ...fields, env: "H5_LANG" } } as any,
+      { H5_LANG: parsed },
+      platform(f.root)
+    )
     assert.equal(p.status === "ready", expectReady, `probe on parsed ${JSON.stringify(parsed)} reads ${p.status}`)
-    const v = verbs(f.root, "default/h5-lang", "Lang pick")
+    const v = verbs(f.root, "H5_LANG", "Lang pick")
     assert.equal(v.list === "ready", expectReady, `dt list reads ${v.list} for parsed ${JSON.stringify(parsed)}`)
     assert.equal(v.doctorReady, expectReady, `dt doctor: ${v.doctorRow}`)
     assert.equal(v.statusReady, expectReady, `dt status: ${v.statusLine}`)

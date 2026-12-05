@@ -21,12 +21,12 @@ function reads(root: string): [string, string][] {
   read(["status", "--json"])
   read(["doctor"])
   read(["doctor", "--json"])
-  read(["list", "env-setup-items"])
-  read(["list", "env-setup-items", "--json"])
-  for (const id of ["default/synth-token", "default/synth-plain"]) {
-    read(["get", `env-setup-items/${id}`])
-    read(["get", `env-setup-items/${id}`, "--json"])
-    read(["next", `env-setup-items/${id}`, "--json"])
+  read(["list", "env"])
+  read(["list", "env", "--json"])
+  for (const id of ["SYNTH_TOKEN", "SYNTH_PLAIN"]) {
+    read(["get", `env/${id}`])
+    read(["get", `env/${id}`, "--json"])
+    read(["next", `env/${id}`, "--json"])
   }
   const s = setupStatusOf(root)
   assert.equal(s.code, 0, s.stderr)
@@ -37,14 +37,13 @@ function reads(root: string): [string, string][] {
 const secrets = () => {
   const f = workspace({ compile: false })
   const own = path.join(f.root, "modules", "default")
-  writeItem(own, "synth-token", {
+  writeItem(own, "SYNTH_TOKEN", {
     name: "Synth token",
     kind: "env-var",
-    env: "SYNTH_TOKEN",
     secret: true,
     input: "secret-path",
   })
-  writeItem(own, "synth-plain", { name: "Synth plain", kind: "env-var", env: "SYNTH_PLAIN", secret: true })
+  writeItem(own, "SYNTH_PLAIN", { name: "Synth plain", kind: "env-var", secret: true })
   const c = run(f.root, ["compile"])
   assert.equal(c.code, 0, c.stdout + c.stderr)
   return f
@@ -74,7 +73,7 @@ test("cr-dt-011 h3-secret-never-printed: the record's sentinels, set as the secr
   const all = reads(f.root)
   assert.deepEqual(leaks(all, [TOKEN, PLAIN]), [], "a secret item's value is printed")
   // a secret-path value that names no file cannot read ready; the plain secret, set, does
-  assert.equal(listed(f.root)["default/synth-plain"]?.state, "ready")
+  assert.equal(listed(f.root)["SYNTH_PLAIN"]?.state, "ready")
   assert.equal(treeHash(f.root), before, "the reads changed no file")
 })
 
@@ -91,7 +90,7 @@ test("cr-dt-011 h3-secret-never-printed: a secret-path naming an owner-only file
   const all = reads(f.root)
   assert.deepEqual(leaks(all, [file, "h3sentinel-file-5c1d", PLAIN]), [], "a secret item's value is printed")
   const l = listed(f.root)
-  assert.equal(l["default/synth-token"]?.state, "ready")
-  assert.equal(l["default/synth-plain"]?.state, "ready")
+  assert.equal(l["SYNTH_TOKEN"]?.state, "ready")
+  assert.equal(l["SYNTH_PLAIN"]?.state, "ready")
   assert.equal(treeHash(f.root), before, "the reads changed no file")
 })

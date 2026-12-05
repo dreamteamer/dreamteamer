@@ -22,7 +22,7 @@ const twoUnits = () => {
   const dir = install(
     f.root,
     "@synthetic/twounit",
-    { type: "module", files: ["entry.js", "env-setup-items"], dreamteamer: { extension: "./entry.js" } },
+    { type: "module", files: ["entry.js", "env-items"], dreamteamer: { extension: "./entry.js" } },
     { "entry.js": extensionEntry(`[${unit("h7-u1", ["u1-act", "u1-other"])}, ${unit("h7-u2", ["u2-act"])}]`) }
   )
   writeItem(dir, "u1-cache", {
