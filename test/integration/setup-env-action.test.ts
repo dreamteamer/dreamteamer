@@ -69,7 +69,10 @@ describe("an env action, performed by the engine", () => {
     assert.doesNotMatch(j.stdout, new RegExp(SECRET), "the value is absent from --json too")
     assert.doesNotMatch(j.stdout, /make-home.*wrote/, "nothing applied the second time")
     // the unit's own fix line, with its <placeholder>, survives redaction on the status board
-    const s = run(ws.root, ["status"], { PROBE_HOME: ws.root, PROBE_LABEL: "" }) // home present, so the label row's fix is the next command
+    // an empty shell value no longer blanks a file's value (cr-dt-012, ENV D4: empty is absent in its layer), so
+    // the label leaves .env itself; home present, so the label row's fix is the next command
+    fs.writeFileSync(path.join(ws.root, ".env"), readFile(ws.root, ".env").replace(/^PROBE_LABEL=.*\n/m, ""))
+    const s = run(ws.root, ["status"], { PROBE_HOME: ws.root })
     assert.match(s.stdout, /dt setup probe --input label=<label>/)
   })
 

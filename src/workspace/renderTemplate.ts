@@ -21,7 +21,7 @@ export function renderTemplate(str: string, { env, workspaceFolder, declared }: 
     // a plausible-looking but wrong path. Same failure, same message: the operator can't tell
     // the two states apart from outside and doesn't care which one it is.
     if (!env.has(arg) || env.get(arg).trim() === "")
-      throw new Error(`\${env:${arg}} is declared but has no value in .env on this machine`)
+      throw new Error(`\${env:${arg}} is declared but has no value on this machine — dt env set ${arg}`)
     return env.get(arg)
   })
 }

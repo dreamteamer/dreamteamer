@@ -26,7 +26,7 @@ test("cr-dt-011 item key declared env: a key declared only in an item reaches .e
   const out = compileQuietly(f.ws)
   assert.match(readFile(f.root, ".env.example"), /Where the kit keeps its cache[\s\S]*KIT_HOME=/)
   assert.ok(
-    out.warnings.some(w => /module kit declares env key KIT_HOME .*missing from \.env/.test(w)),
+    out.warnings.some(w => /module kit declares env key KIT_HOME .*not set \(dt env set/.test(w)),
     out.warnings.join("\n")
   )
   assert.ok(fs.existsSync(path.join(f.root, ".dreamteamer", "env-items", "KIT_HOME.item.yaml")))
@@ -85,7 +85,7 @@ test("cr-dt-011 cr1 optional sharer: compile warns missing from .env for a key a
   writeItem(f.root, "bare", "BARE_EXTRA", { name: "Extra", kind: "env-var", needed: "optional" })
   fs.writeFileSync(path.join(f.root, ".env"), "OTHER=1\n")
   const warned = compileQuietly(f.ws).warnings.join("\n")
-  assert.match(warned, /module kit declares env key SHARED_KEY .*missing from \.env/, warned)
-  assert.match(warned, /declares env key BARE_EXTRA .*missing from \.env/, "optional with no default reads missing")
+  assert.match(warned, /module kit declares env key SHARED_KEY .*not set \(dt env set/, warned)
+  assert.match(warned, /declares env key BARE_EXTRA .*not set \(dt env set/, "optional with no default reads missing")
   assert.doesNotMatch(warned, /QUIET_LANG/, "optional with a default, on every item: silent")
 })

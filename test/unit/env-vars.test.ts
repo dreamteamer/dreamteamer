@@ -30,7 +30,7 @@ test("declared but EMPTY value fails exactly like an unset key — same message,
   const c3 = { env: envWithEmpty, workspaceFolder: "/ws", declared: ["EMPTY_KEY"] }
   assert.throws(
     () => renderTemplate("${env:EMPTY_KEY}", c3),
-    /\$\{env:EMPTY_KEY\} is declared but has no value in \.env on this machine/
+    /\$\{env:EMPTY_KEY\} is declared but has no value on this machine/
   )
 })
 test("declared but WHITESPACE-ONLY value fails exactly like an unset key", () => {
@@ -38,7 +38,7 @@ test("declared but WHITESPACE-ONLY value fails exactly like an unset key", () =>
   const c4 = { env: envWithBlank, workspaceFolder: "/ws", declared: ["BLANK_KEY"] }
   assert.throws(
     () => renderTemplate("${env:BLANK_KEY}", c4),
-    /\$\{env:BLANK_KEY\} is declared but has no value in \.env on this machine/
+    /\$\{env:BLANK_KEY\} is declared but has no value on this machine/
   )
 })
 test("un-namespaced ${VAR} is inert — prose survives", () => {

@@ -7,7 +7,7 @@ import { ensureEditorRecommendation } from "./ensureEditorRecommendation.ts"
 import { ensureEnvExample } from "./lib/ensureEnvExample.ts"
 import { namespaceProblems } from "./lib/namespaceProblems.ts"
 import { normalizeNamespaces } from "../record/normalizeNamespaces.ts"
-import { parseEnvValues } from "../workspace/parseEnvValues.ts"
+import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
 import { placedRecords } from "../record/placedRecords.ts"
 import { storageOf } from "../record/storageOf.ts"
 import { slug } from "../record/template.ts"
@@ -603,52 +603,36 @@ export function compile(ws: Workspace): 0 {
       for (const mod of mods)
         console.warn(`⚠ module ${mod} reads \${env:${k}} — add it to the workspace's dreamteamer.vars`)
   }
-  // ⚠ THE ONE PARSE of .env, shared with the collections pass: an env-pointed `storage.path`
-  // renders against exactly the values the warnings below name keys from. Values never reach any
-  // output or the manifest; a rendered storage path is the one thing a value becomes, and it lands
-  // only in the gitignored runtime. `declared` is the workspace's own list plus every module's
-  // request — the descriptor that names a var is the request to render it (compile-collections).
-  const envPath = path.join(root, ".env")
-  const parsedEnv = parseEnvValues(fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : "")
+  // ⚠ THE ONE READ of the env layers (cr-dt-012: the shell, the workspace .env, the user file), shared with
+  // the collections pass: an env-pointed `storage.path` renders against exactly the values the warnings
+  // below name keys from. Values never reach any output or the manifest; a rendered storage path is the
+  // one thing a value becomes, and it lands only in the gitignored runtime. `declared` is the workspace's
+  // own list plus every module's request — the descriptor that names a var is the request to render it.
+  // An empty or whitespace value is absent in its layer, as resolve's renderTemplate reads it, so
+  // `FILES_FOLDER=` warns here exactly as a missing key does.
+  const layered = layeredEnv({ root })
   const storageVars = {
-    env: parsedEnv,
+    env: new Map([...layered].map(([k, v]) => [k, v.value])),
     workspaceFolder: root,
     declared: new Set([...declaredVars, ...requestedVars.keys()]),
   }
-  if (declaredEnv.size || declaredVars.length) {
-    // .env is parsed for KEY names ONLY — values never reach any output or the manifest
-    if (!fs.existsSync(envPath)) {
-      if (declaredEnv.size)
-        console.warn(`⚠ no .env — modules declare env keys: ${[...declaredEnv.keys()].join(", ")} (see .env.example)`)
-      if (declaredVars.length)
-        console.warn(
-          `⚠ no .env — dreamteamer.vars declares ${declaredVars.join(", ")}, so no \${env:…} template can render here (see .env.example)`
-        )
-    } else {
-      // ⚠ THE ONE PARSER, not a key regex of our own. This used to hand-roll
-      // `/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/`, which accepted two lines
-      // `parseEnvValues` deliberately drops (`KEY =value`, and an indented key) and scanned a
-      // quoted value's continuation lines for keys. Either disagreement produces the worst
-      // pairing there is: compile says nothing and then `dt resolve` answers "no value in
-      // .env" about a line the operator is looking straight at. Values are read here and
-      // never printed — the warnings below name keys only.
-      // A key present with an EMPTY (or whitespace-only) value is treated as absent, same as
-      // resolve's renderTemplate — `FILES_FOLDER=` must warn here exactly as `FILES_FOLDER`
-      // missing entirely would, or compile says nothing and resolve fails on the same line.
-      const present = new Set([...parsedEnv].filter(([, v]) => v.trim() !== "").map(([k]) => k))
-      for (const [k, mods] of declaredEnv) {
-        if (present.has(k) || quietKeys.get(k)) continue
-        const about = envMeta.get(k)?.description ? ` (${envMeta.get(k).description})` : ""
-        for (const mod of mods)
-          console.warn(`⚠ module ${mod} declares env key ${k}${about} — missing from .env (see .env.example)`)
-      }
-      for (const k of declaredVars) {
-        if (present.has(k)) continue
-        console.warn(
-          `⚠ dreamteamer.vars declares ${k} — missing from .env, so \${env:${k}} cannot render on this machine`
-        )
-      }
-    }
+  for (const [k, mods] of declaredEnv) {
+    if (layered.has(k) || quietKeys.get(k)) continue
+    const about = envMeta.get(k)?.description ? ` (${envMeta.get(k).description})` : ""
+    for (const mod of mods) console.warn(`⚠ module ${mod} declares env key ${k}${about} — not set (dt env set ${k})`)
+  }
+  for (const k of declaredVars) {
+    if (layered.has(k)) continue
+    console.warn(
+      `⚠ dreamteamer.vars declares ${k} — not set, so \${env:${k}} cannot render on this machine (dt env set ${k})`
+    )
+  }
+  // a shell export that hides a file's value: the terminal and a Dock-launched app then read different
+  // values, so it is named — the key and the file, never either value (ENV D15)
+  for (const k of new Set([...declaredEnv.keys(), ...declaredVars])) {
+    const v = layered.get(k)
+    if (v?.source === "shell" && v.hides.length)
+      console.warn(`⚠ ${k}: the shell's value hides ${v.hides.map(h => ENV_DISPLAY[h]).join(" and ")}`)
   }
 
   // Two root files kept current on every compile, both cheap and both about the FIRST run of a

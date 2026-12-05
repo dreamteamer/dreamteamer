@@ -330,7 +330,7 @@ export function compileCollections(ctx: CollectionsContext): {
       } catch (e) {
         unavailable = e.message
         warn(
-          `⚠ collection ${name}: storage.path ${a.path} cannot render on this machine — ${e.message}. Its records are unreachable here, and every record verb on ${name} refuses until ${keys.join(", ") || "it"} is set in .env`
+          `⚠ collection ${name}: storage.path ${a.path} cannot render on this machine — ${e.message}. Its records are unreachable here, and every record verb on ${name} refuses until ${keys.join(", ") || "it"} is set and the workspace recompiled — dt env set ${keys[0] ?? "<KEY>"}, then dt compile`
         )
       }
       if (rendered !== null) {

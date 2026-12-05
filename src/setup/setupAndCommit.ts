@@ -1,6 +1,6 @@
 import path from "node:path"
 import fs from "node:fs"
-import { parseEnvValues } from "../workspace/parseEnvValues.ts"
+import { flatEnv } from "../workspace/layeredEnv.ts"
 import type { Workspace } from "../types.ts"
 import { fillInputs } from "./fillInputs.ts"
 import { fold } from "./fold.ts"
@@ -60,7 +60,7 @@ export async function setupAndCommit(
     try {
       const filled = await fillInputs(fresh_units, {
         flags: inputFlags,
-        env: { ...dotenv(fresh), ...processEnv },
+        env: flatEnv(fresh, processEnv),
         tty,
         noInput,
         prompt: io?.prompt ?? term?.prompt ?? null,
@@ -131,9 +131,4 @@ export async function setupAndCommit(
       committed = paths
   }
   return { code, results, committed, ignored }
-}
-
-const dotenv = (ws: Workspace): Record<string, string> => {
-  const file = path.join(ws.root, ".env")
-  return fs.existsSync(file) ? Object.fromEntries(parseEnvValues(fs.readFileSync(file, "utf8"))) : {}
 }

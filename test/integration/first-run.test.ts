@@ -102,9 +102,9 @@ describe("declared env keys are described, and .env.example names them", () => {
     assert.equal(r.code, 0, r.stderr)
     assert.match(
       r.stderr,
-      /module core declares env key WORK_CALENDARS \(the calendars \/fetch-meetings reads, comma-separated ids\) — missing from \.env \(see \.env\.example\)/
+      /module core declares env key WORK_CALENDARS \(the calendars \/fetch-meetings reads, comma-separated ids\) — not set \(dt env set WORK_CALENDARS\)/
     )
-    assert.match(r.stderr, /module core declares env key PLAIN_KEY — missing/)
+    assert.match(r.stderr, /module core declares env key PLAIN_KEY — not set/)
     const example = readFile(ws.root, ".env.example")
     assert.match(
       example,

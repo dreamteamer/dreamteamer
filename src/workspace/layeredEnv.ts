@@ -14,6 +14,9 @@ export interface LayeredValue {
   hides: ("workspace" | "user")[]
 }
 
+/** How a person is told which file a layer is: the same words in every output. */
+export const ENV_DISPLAY = { workspace: "this workspace's .env", user: "the user file" } as const
+
 const fileOf = (ws: Pick<Workspace, "root">, layer: "workspace" | "user"): string =>
   layer === "workspace" ? path.join(ws.root, ".env") : userEnvPath()
 

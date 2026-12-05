@@ -85,7 +85,7 @@ describe("dt resolve <string> — a string template", () => {
     const ws = fixture({ vars: ["FILES_FOLDER", "ABSENT_KEY"] })
     const res = ws.dt("resolve", "${env:ABSENT_KEY}")
     assert.equal(res.code, 1)
-    assert.match(res.stderr, /no value in \.env/)
+    assert.match(res.stderr, /has no value on this machine/)
   })
 
   test("resolve with no argument says what it takes", () => {
@@ -239,7 +239,7 @@ describe("compile warns per declared var with no value", () => {
     for (const key of ["SPACED", "INDENTED"]) {
       const res = ws.dt("resolve", `\${env:${key}}`)
       assert.equal(res.code, 1, `${key} rendered, but compile said it was missing`)
-      assert.match(res.stderr, /no value in \.env/)
+      assert.match(res.stderr, /has no value on this machine/)
     }
     // and the key the parser DOES accept is not warned about, in the same .env
     assert.doesNotMatch(out, /FILES_FOLDER/)
@@ -273,7 +273,7 @@ describe("compile warns per declared var with no value", () => {
 
     const res = ws.dt("resolve", "${env:EMPTY_KEY}")
     assert.equal(res.code, 1, "EMPTY_KEY rendered, but compile said it was missing")
-    assert.match(res.stderr, /no value in \.env/)
+    assert.match(res.stderr, /has no value on this machine/)
   })
 })
 

@@ -1,13 +1,11 @@
-import path from "node:path"
-import fs from "node:fs"
-import { parseEnvValues } from "./parseEnvValues.ts"
+import { layeredEnv } from "./layeredEnv.ts"
 import type { EnvContext } from "./types.ts"
 import type { Workspace } from "../types.ts"
 
+/** What a template renders against: the layered values (shell, workspace `.env`, user file), the root, the declared vars. */
 export function envContext(ws: Workspace): EnvContext {
-  const envFile = path.join(ws.root, ".env")
   return {
-    env: parseEnvValues(fs.existsSync(envFile) ? fs.readFileSync(envFile, "utf8") : ""),
+    env: new Map([...layeredEnv(ws)].map(([k, v]) => [k, v.value])),
     workspaceFolder: ws.root,
     declared: ws.pkg.dreamteamer?.vars ?? [],
   }
