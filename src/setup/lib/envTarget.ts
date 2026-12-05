@@ -110,3 +110,45 @@ export function envTarget(ws: Pick<Workspace, "root">, layer: "workspace" | "use
   }
   return { layer, real: file, display, exposure, recheck: resolve }
 }
+
+/** One of the user file's three conditions `dt doctor` warns about (ENV D11): never its contents. */
+export interface UserFileCondition {
+  code: "symlink" | "exposed" | "mode"
+  reason: string
+  fix: string
+}
+
+/**
+ * Each condition that makes the writer refuse the user file — a symlink, a place git could commit it, a mode
+ * group or others can read — all of them, where the writer stops at the first — and where it is, `~` as
+ * `tilde` writes it, marked "(none yet)" before the first write.
+ */
+export function userFileConditions(tilde: (p: string) => string = p => p): {
+  where: string
+  conditions: UserFileCondition[]
+} {
+  const file = userEnvPath()
+  const st = lstat(file)
+  const out: UserFileCondition[] = []
+  if (st?.isSymbolicLink())
+    out.push({
+      code: "symlink",
+      reason: "a symlink — dt env and dt setup never write through it",
+      fix: `replace the link with a regular file at ${tilde(file)}`,
+    })
+  const { dir, rel } = existingAncestor(file)
+  const g = gitExposure(dir, rel)
+  if (!g.safe)
+    out.push({
+      code: "exposed",
+      reason: g.reason ?? "git could commit it",
+      fix: "move the folder out of the repository",
+    })
+  if (st && !st.isSymbolicLink() && process.platform !== "win32" && st.mode & 0o077)
+    out.push({
+      code: "mode",
+      reason: `readable by group or others (mode ${(st.mode & 0o777).toString(8)})`,
+      fix: `chmod 600 ${tilde(file)}`,
+    })
+  return { where: `${tilde(file)}${st ? "" : " (none yet)"}`, conditions: out }
+}

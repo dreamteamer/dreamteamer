@@ -79,6 +79,7 @@ test("cr-dt-012 l01-set-once-read-everywhere: dt env set in one workspace is rea
     const line = doctor.out.split("\n").find(l => l.includes("Files folder"))
     assert.ok(line, doctor.out)
     assert.doesNotMatch(line, /missing|unset/, line)
+    assert.match(line, /source user$/, line)
   }
   assert.equal(fs.statSync(a.userFile).mode & 0o777, 0o600)
   assert.match(userOf(a), /^FILES_FOLDER=/m)

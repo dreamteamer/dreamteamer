@@ -5,7 +5,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import { envFixture, freshHome, userFileOf, withHome, writeUserFile, LAYERS_ITEMS } from "./cr-dt-012-lib.ts"
+import { envFixture, freshHome, run, userFileOf, withHome, writeUserFile, LAYERS_ITEMS } from "./cr-dt-012-lib.ts"
 import { git } from "../helpers/ws.ts"
 import { EnvRefusal, setEnv } from "../../src/setup/lib/env-write.ts"
 
@@ -70,6 +70,12 @@ test("cr-dt-012 p-user-file-mode-refused: a user file group or others can read i
   assert.equal(e.code, "mode")
   assert.match(e.message, /chmod 600/)
   assert.equal(fs.readFileSync(file, "utf8"), "LAYERS_KEY=old\n")
+  // dt doctor warns about the same file, naming chmod 600
+  const doctor = run(fx, ["doctor", "--json"], { home })
+  const env = JSON.parse(doctor.stdout).capabilities.find((c: { name: string }) => c.name === "env")
+  const mode = env?.checks.find((c: { label: string }) => c.label === "user file")
+  assert.deepEqual([mode?.state, mode?.fix], ["warn", "chmod 600 ~/.config/dreamteamer/env"], doctor.out)
+  assert.match(mode.detail, /readable by group or others \(mode 644\)/)
 })
 
 test("cr-dt-012 l14-rule-breaking-value-refused: a path inside the workspace for an outside_workspace item, and a value outside values, are refused by rule", () => {

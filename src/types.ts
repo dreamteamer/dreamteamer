@@ -440,6 +440,10 @@ export interface DoctorRow {
   state: "ok" | "warn" | "bad"
   detail?: string
   fix?: string
+  /** an env row's layer: shell, workspace, user or default (cr-dt-012), never its value */
+  source?: "shell" | "workspace" | "user" | "default" | null
+  /** the lower files the key is also in */
+  hides?: ("workspace" | "user")[]
 }
 
 export interface ExtensionContext {

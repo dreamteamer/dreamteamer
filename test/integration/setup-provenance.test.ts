@@ -135,16 +135,17 @@ describe("a module's SETUP.md is found through the manifest compile writes — n
       caps.map(c => [c.name, c.verdict]),
       [
         ["engine", "READY"],
+        ["env", "READY"],
         ["beta-kit", "DEGRADED"],
         ["gamma-kit", "READY"],
       ]
     )
-    assert.deepEqual(caps[1].checks, [
+    assert.deepEqual(caps[2].checks, [
       { label: "config", state: "ok", detail: "present" },
       { label: "sign-in", state: "warn", detail: "not verified", fix: "see SETUP.md" },
     ])
     assert.deepEqual(
-      caps[2].checks,
+      caps[3].checks,
       [],
       "an empty check list is the legacy READY — the reference, not the board, calls it no evidence"
     )
