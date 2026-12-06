@@ -24,8 +24,10 @@ test("cr-dt-012 h3-worktree-link-shapes: only a worktree .env link resolving to 
   const missingDir = fs.mkdtempSync(path.join(freshHome(), "nowhere-"))
   const aEnv = path.join(a.root, ".env")
 
+  // the relative link is computed between real paths: the kernel resolves it from the link's real folder,
+  // and a temp folder reached through a symlink (/var → /private/var on macOS) would shift it a level
   const shapes: [string, string, boolean][] = [
-    ["relative link to the primary's .env", path.relative(a.root, primaryEnv), true],
+    ["relative link to the primary's .env", path.relative(fs.realpathSync(a.root), fs.realpathSync(primaryEnv)), true],
     ["absolute link to the primary's .env", primaryEnv, true],
     ["dangling link", path.join(missingDir, ".env"), false],
     ["link to B's regular .env", bEnv, false],
