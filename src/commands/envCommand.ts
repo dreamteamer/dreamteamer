@@ -114,12 +114,23 @@ function written(r: EnvWriteResult, head: string): string {
 
 const asJson = (r: EnvWriteResult) => ({ key: r.key, layer: r.layer, state: r.state, source: r.source })
 
-/** One line from the pipe (`set --stdin`), or one row per line (`add --stdin`). */
-const stdinLines = (): string[] =>
-  fs
-    .readFileSync(0, "utf8")
-    .split(/\r?\n/)
-    .filter(l => l !== "")
+/** One row per line from the pipe (`add --stdin`); blank lines are no row. */
+const stdinLines = (text: string = fs.readFileSync(0, "utf8")): string[] => text.split(/\r?\n/).filter(l => l !== "")
+
+/**
+ * The one line `set --stdin` reads: its trailing line breaks dropped, nothing else. A value of more than
+ * one line is refused by rule (exit 1, as a value with characters the writer does not write) and nothing
+ * is written — never its first line kept and the rest dropped.
+ */
+function stdinValue(key: string): string[] {
+  const text = fs.readFileSync(0, "utf8").replace(/(\r?\n)+$/, "")
+  if (/[\r\n]/.test(text))
+    throw new EnvRefusal(
+      "multi-line",
+      `${key}: the value piped holds more than one line — ${key} takes one line; a rows key takes dt env add; nothing written`
+    )
+  return text === "" ? [] : [text]
+}
 
 /**
  * `dt env set KEY[=VALUE] | add KEY [ROW] | unset KEY | move KEY… --to user|workspace` (ENV D5–D9, D16,
@@ -241,7 +252,7 @@ async function writeVerb(verb: string, args: string[], io: Term | null, stdinIsT
   const target = layer ?? targetLayer(ws, key, d)
   let values: string[]
   if (given !== undefined) values = [given]
-  else if (stdin) values = verb === "set" ? stdinLines().slice(0, 1) : stdinLines()
+  else if (stdin) values = verb === "set" ? stdinValue(key) : stdinLines()
   else if (io) {
     const label = `${key} (${k.shape}${k.rows ? "" : `, ${k.needed}`}; ${k.module}) → ${ENV_DISPLAY[target]}`
     const input = { id: key, kind: "string" as const, required: true, title: key, prompt: label }
