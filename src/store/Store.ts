@@ -1,6 +1,7 @@
 import Ajv from "ajv"
 import addFormats from "ajv-formats"
 import fs from "node:fs"
+import { forgetTreeStamps, withSharedWalks } from "./lib/dirTreeStamps.ts"
 import path from "node:path"
 import { bodyField } from "../record/bodyField.ts"
 import { ownerIdOf } from "../record/ownerIdOf.ts"
@@ -810,8 +811,24 @@ export class Store {
   // the lock guards CLI-beside-server cross-process races on .git/index.lock. a commit
   // failure UNDOES the write, so "one mutation = one commit" fails CLOSED and
   // "nothing was written" stays true.
+  /**
+   * One read batch (lib/dirTreeStamps.ts withSharedWalks): every placed collection's id-memo key inside `fn` reuses
+   * one walk of each folder tree, where each call walked it again. For a host answering one request that reads
+   * many collections; outside a batch nothing changes.
+   */
+  sharedWalks<T>(fn: () => T): T {
+    return withSharedWalks(fn)
+  }
+
   withWriteLock<T>(fn: () => T): T {
-    return withWriteLock(this, fn)
+    // a write moves directories a read batch's shared walks stamped (lib/dirTreeStamps.ts): forget them on the way
+    // in and out, so no key built after this write is built from stamps taken before it
+    forgetTreeStamps()
+    try {
+      return withWriteLock(this, fn)
+    } finally {
+      forgetTreeStamps()
+    }
   }
 
   /**
