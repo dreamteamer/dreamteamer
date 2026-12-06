@@ -14,6 +14,7 @@ import { receiptDir, unitEnv } from "./setup.ts"
 import type { DrivenUnit, PendingAction, SetupIO, UnitRun } from "./types.ts"
 import { writeEnvAtomic } from "./lib/writeEnvAtomic.ts"
 import { envTarget } from "./lib/envTarget.ts"
+import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
 
 /**
  * Run one unit: inspect → plan(inputs) → apply what is consented → inspect. Never throws for a
@@ -35,6 +36,7 @@ export async function runUnit(
     written = new Map(),
     only = null,
     held = new Map(),
+    layered = new Map(),
   }: {
     inputs?: SetupInputs
     allow?: Set<string>
@@ -49,6 +51,8 @@ export async function runUnit(
     /** `--item`: the actions that may run; every other is listed, never offered */
     only?: Set<string> | null
     held?: Map<string, string>
+    /** the env keys `fillInputs` filled from the layered env, with the value filled (no flag, prompt or default) */
+    layered?: Map<string, unknown>
   } = {}
 ): Promise<UnitRun> {
   // the env is re-read after every applied action: a safe action's whole point is often to write the
@@ -87,9 +91,34 @@ export async function runUnit(
       return e
     }
   }
+  // a value the shell or the user file already gives is read there: an env action never copies it into the
+  // workspace .env, a secret included — nothing moves a value but dt env move (ENV D16, cr-dt-012 h7). A key
+  // the person gave (a flag, the prompt) or the unit made itself is written as before
+  const notCopied = (a: SetupAction & { env: Record<string, unknown> }): SetupAction => {
+    if (!layered.size) return a
+    const now = layeredEnv(ws, processEnv)
+    const copies = Object.keys(a.env).filter(k => {
+      const source = now.get(k)?.source
+      return layered.has(k) && layered.get(k) === a.env[k] && (source === "shell" || source === "user")
+    })
+    if (!copies.length) return a
+    const env = Object.fromEntries(Object.entries(a.env).filter(([k]) => !copies.includes(k)))
+    if (Object.keys(env).length) return { ...a, env }
+    const from = [...new Set(copies.map(k => now.get(k).source))]
+      .map(src => (src === "shell" ? "the shell" : ENV_DISPLAY.user))
+      .join(" and ")
+    return {
+      ...a,
+      env,
+      state: "done",
+      reason: `${copies.join(", ")} already read from ${from} — never copied into .env`,
+    }
+  }
   const judge = (actions: SetupAction[], expect: string | Error): SetupAction[] =>
-    actions.map(a => {
-      if (!isEnvAction(a)) return a
+    actions.map(original => {
+      if (!isEnvAction(original)) return original
+      const a = notCopied(original)
+      if (a.state === "done" && !Object.keys(a.env ?? {}).length) return a
       if (expect instanceof Error)
         return judgeEnvAction(
           { ...a, state: "blocked", reason: expect.message },

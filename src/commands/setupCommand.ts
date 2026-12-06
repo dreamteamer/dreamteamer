@@ -168,6 +168,7 @@ export async function setupCommand(
         written,
         only: scope?.only,
         held: scope?.held,
+        layered: filled.layered.get(u.id),
       })
       const problems = filled.problems.filter(m => m.unit === u.id)
       const missing = [

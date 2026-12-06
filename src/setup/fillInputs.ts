@@ -16,7 +16,8 @@ const flagText = (f: InputFlag): string => `--input ${f.unit ? `${f.unit}.` : ""
  * with the input left unfilled, so the install still commits and the line says what is still needed.
  * A secret (`secret` names its keys, ENV D8) is never given `--input`: strict, the flag is a usage error
  * before anything is read; lenient, a problem on the unit's line. In a terminal it is asked for with the
- * muted prompt.
+ * muted prompt. `layered` names, per unit, the inputs the layered env already satisfies: the value is
+ * read there, so a setup run never copies it into the workspace .env (ENV D16, cr-dt-012 h7).
  */
 export async function fillInputs(
   units: SetupUnit[],
@@ -45,8 +46,11 @@ export async function fillInputs(
   missing: { unit: string; id: string }[]
   ignored: string[]
   problems: InputProblem[]
+  /** per unit: the env keys whose value the layered reader (`env`) gave, with the value filled — no flag, prompt or default */
+  layered: Map<string, Map<string, unknown>>
 }> {
   const inputs = new Map<string, SetupInputs>(units.map(u => [u.id, {}]))
+  const layered = new Map<string, Map<string, unknown>>(units.map(u => [u.id, new Map()]))
   const missing: { unit: string; id: string }[] = [],
     ignored: string[] = [],
     problems: InputProblem[] = []
@@ -144,13 +148,16 @@ export async function fillInputs(
     for (const i of u.inputs) {
       if (i.env && conflicted.has(i.env)) continue
       let value: unknown
+      let fromLayers = false
       const given = live.filter(f => valueOf(u, i, f)).map(f => f.value)
       if (i.kind === "rows") {
         if (given.length) value = given
       } else if (given.length) value = given.at(-1)
       else if (i.env && envValues.has(i.env)) value = envValues.get(i.env)
-      else if (i.env && env[i.env] !== undefined && String(env[i.env]).trim() !== "") value = String(env[i.env])
-      else if (i.default !== undefined) value = i.default
+      else if (i.env && env[i.env] !== undefined && String(env[i.env]).trim() !== "") {
+        value = String(env[i.env])
+        fromLayers = true
+      } else if (i.default !== undefined) value = i.default
       else if (i.env && envDefaults.has(i.env)) value = envDefaults.get(i.env)
       if (value === undefined && tty && !noInput && prompt) {
         const muted = !!i.env && secret.has(i.env)
@@ -183,7 +190,8 @@ export async function fillInputs(
         }
       }
       inputs.get(u.id)[i.id] = value
+      if (fromLayers) layered.get(u.id).set(i.env, value)
     }
   }
-  return { inputs, missing, ignored, problems }
+  return { inputs, missing, ignored, problems, layered }
 }

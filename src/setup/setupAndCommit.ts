@@ -81,6 +81,7 @@ export async function setupAndCommit(
           processEnv,
           drop: droppedKeys(filled.problems, u.id),
           written,
+          layered: filled.layered.get(u.id),
         })
         const problems = filled.problems.filter(m => m.unit === u.id)
         const missing = [

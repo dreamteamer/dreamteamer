@@ -142,11 +142,13 @@ test("cr-dt-011 line 3: from missing to ready nothing tracked records a state; a
   const s = run(
     f.root,
     ["setup", "five", "--input", "FIVE_HOME=cache", "--allow", "download", "--allow", "machine"],
-    // a secret is never given --input (cr-dt-012 line 18): the shell holds it, and setup writes it into .env
+    // a secret is never given --input (cr-dt-012 line 18): the shell holds it, and setup reads it there,
+    // never copying it into .env (ENV D16, cr-dt-012 h7)
     { PATH, FIVE_KEY: "synthetic" }
   )
   assert.equal(s.code, 0, s.stderr + s.stdout)
-  const after = states(f.root, { PATH })
+  assert.doesNotMatch(readFile(f.root, ".env") ?? "", /FIVE_KEY/)
+  const after = states(f.root, { PATH, FIVE_KEY: "synthetic" })
   assert.deepEqual([after["FIVE_KEY"], after["FIVE_HOME"], after["five-model"]], ["ready", "ready", "ready"])
   // no commit, and the only paths changed are the actions' own: .env and the cache folder
   assert.equal(git(f.root, ["rev-parse", "HEAD"]), head, "no commit records a state")

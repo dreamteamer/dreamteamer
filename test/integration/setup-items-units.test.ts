@@ -85,7 +85,7 @@ const todaysShapes = () => {
   return f
 }
 
-test("cr-dt-011 line 1: a module with no code and two items: one folded status line, a doctor row per item, setup writes .env", () => {
+test("cr-dt-011 line 1: a module with no code and two items: one folded status line, a doctor row per item, setup reads a key the shell holds and never copies it into .env", () => {
   const f = workspace({ compile: false })
   const kit = writeModule(f.root, "kit")
   writeItem(kit, "KIT_TOKEN", { name: "Kit token", kind: "env-var", secret: true })
@@ -109,12 +109,13 @@ test("cr-dt-011 line 1: a module with no code and two items: one folded status l
     /⚠ Kit CLI {2}kit-cli-synthetic-absent is not on PATH — fix: dt setup kit --item kit-cli/
   )
 
-  // a secret is never given --input (cr-dt-012 line 18): the shell holds it, and setup writes it into .env
+  // a secret is never given --input (cr-dt-012 line 18); the shell holds it, so setup reads it there and never
+  // copies it into .env (ENV D16, cr-dt-012 h7) — typed at the hidden prompt it is written (cr-dt-012 l18)
   const r = run(f.root, ["setup", "kit"], { KIT_TOKEN: "synthetic-value" })
   assert.equal(r.code, 0, r.stderr + r.stdout)
-  assert.match(readFile(f.root, ".env") ?? "", /^KIT_TOKEN=synthetic-value$/m)
+  assert.doesNotMatch(readFile(f.root, ".env") ?? "", /KIT_TOKEN/)
   assert.doesNotMatch(r.stdout + r.stderr, /synthetic-value/, "a secret's value never prints")
-  assert.match(block(run(f.root, ["doctor"]).stdout, "kit"), /✔ Kit token {2}set/)
+  assert.match(block(run(f.root, ["doctor"], { KIT_TOKEN: "synthetic-value" }).stdout, "kit"), /✔ Kit token {2}set/)
 })
 
 test("cr-dt-011 line 8: with no items, the setup section is 0.56.0's byte for byte; one own item adds exactly one line", () => {
