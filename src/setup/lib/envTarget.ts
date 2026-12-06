@@ -14,7 +14,7 @@ export interface EnvTarget {
   real: string
   display: (typeof ENV_DISPLAY)["workspace" | "user"]
   /** could the file's contents be read by others or committed? `code` names the rule */
-  exposure: () => { safe: boolean; reason?: string; code?: "exposed" | "mode" }
+  exposure: () => { safe: boolean; reason?: string; code?: "exposed" | "mode" | "folder-mode" }
   /** resolve again: the writer checks the link once more just before its rename */
   recheck: () => string
 }
@@ -72,6 +72,32 @@ function userFile(): string {
   return path.join(real(dir) ?? dir, rel)
 }
 
+/**
+ * The user file's folder must be owner-only, 0700 (cr-dt-012 h4): a looser folder this user owns is the
+ * writer's to tighten; one another user owns is refused, and nothing is changed. Null when it may be
+ * written into as it is, or after tightening; never a word of the file's contents.
+ */
+function folderRefusal(dir: string): string | null {
+  if (process.platform === "win32") return null
+  const st = lstat(dir)
+  if (!st || !(st.mode & 0o077)) return null
+  if (typeof process.getuid === "function" && st.uid === process.getuid()) return null
+  return `the user file's folder can be read by group or others and belongs to another user — it must be 0700, owner-only (chmod 700 ${dir}); nothing written`
+}
+
+/**
+ * Make the user file's folder owner-only before a write into it: created 0700 when it is missing,
+ * tightened to 0700 when this user owns it and it is looser, refused (`folder-mode`, exit 1) when
+ * another user owns it.
+ */
+export function ownerOnlyFolder(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 })
+  if (process.platform === "win32") return
+  const refusal = folderRefusal(dir)
+  if (refusal) throw new EnvRefusal("folder-mode", refusal)
+  if (fs.statSync(dir).mode & 0o077) fs.chmodSync(dir, 0o700)
+}
+
 /** The nearest folder of `p` that exists, and `p` relative to it — what git is asked about. */
 function existingAncestor(p: string): { dir: string; rel: string } {
   let dir = path.dirname(p)
@@ -98,6 +124,8 @@ export function envTarget(ws: Pick<Workspace, "root">, layer: "workspace" | "use
         reason: layer === "workspace" ? g.reason : `the user file: ${g.reason}`,
       }
     if (layer === "user" && process.platform !== "win32") {
+      const folder = folderRefusal(path.dirname(file))
+      if (folder) return { safe: false, code: "folder-mode", reason: folder }
       const st = lstat(file)
       if (st && st.mode & 0o077)
         return {

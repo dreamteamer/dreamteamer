@@ -25,8 +25,8 @@ import { writeEnvAtomic } from "./writeEnvAtomic.ts"
  * Why an env write was refused. `code` is the rule's name — `key` · `value` · `twice` · `symlink` ·
  * `not-file` · `changed` (the writers before cr-dt-012), and `undeclared` · `rule` · `relative-path` ·
  * `exposed` · `mode` · `leftover` · `both-flags` · `rows-key` · `secret-on-command-line` · `needs-terminal` ·
- * `shell-only` · `occupied` · `absent` · `both-files`. `exit` is the CLI's exit code (1 by default). No
- * message ever carries the value.
+ * `shell-only` · `occupied` · `absent` · `both-files` · `multi-line` · `folder-mode`. `exit` is the CLI's exit
+ * code (1 by default). No message ever carries the value.
  */
 export class EnvRefusal extends Error {
   code: string

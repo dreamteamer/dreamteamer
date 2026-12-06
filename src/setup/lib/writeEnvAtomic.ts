@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { EnvRefusal, tempPrefix } from "./env-write.ts"
+import { ownerOnlyFolder } from "./envTarget.ts"
 import type { EnvTarget } from "./envTarget.ts"
 import { fingerprint } from "./fingerprint.ts"
 
@@ -10,7 +11,7 @@ import { fingerprint } from "./fingerprint.ts"
  * (`absent` for a file that did not exist). The temporary file sits beside the REAL target, the link is
  * checked again before the rename, and the rename lands on the real path, so a worktree's link stays a
  * link. The temporary file is removed on every failure this process survives; an existing file keeps its
- * mode, a new one is created owner-only (and the user file's folder owner-only). The last check and the
+ * mode, a new one is created owner-only, and the user file's folder is made owner-only (`ownerOnlyFolder`). The last check and the
  * rename are two calls, not a compare-and-swap — optimistic, kept as short as it can be.
  */
 export function writeEnvAtomic(target: EnvTarget, content: string, expect: string): string {
@@ -18,7 +19,7 @@ export function writeEnvAtomic(target: EnvTarget, content: string, expect: strin
   const stale = () =>
     new EnvRefusal("changed", `${target.display} changed after it was read — nothing was written; run it again`)
   if (fingerprint(target) !== expect) throw stale()
-  if (target.layer === "user") fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 })
+  if (target.layer === "user") ownerOnlyFolder(path.dirname(file))
   let mode = 0o600
   try {
     mode = fs.statSync(file).mode & 0o777
