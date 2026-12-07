@@ -22,6 +22,16 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.56.1 — a long-lived store walks each placed folder tree once per read
+
+**Faster reads in anything that holds one store open, such as the app and the extension.** A collection whose records live under another collection's folders (`storage.under`) had its freshness checked by walking that whole folder tree on every id listing, so a page that listed many collections walked the same trees hundreds of thousands of times. A read batch (`store.sharedWalks(fn)`) now walks each tree once and reuses it while `fn` runs; it covers every store in the process, and only for the synchronous part of `fn`. Every write clears it, so a write inside the batch is seen at once. Outside a batch nothing changes, and a write from another process is seen by the next batch. The CLI reads once per run and was already fast.
+
+**Every walk of a placed collection asks less of the file system.** A parent folder that does not hold the collection's subfolder costs one existence check instead of several, and the check for a linked subfolder starts below the parent's own folder, which is already known to be a real directory.
+
+Nothing to do: hosts that pass their read requests through `sharedWalks` get the speed-up.
+
+---
+
 ## 0.56.0 — one capped line per module, capped skill descriptions, no line for an empty collection
 
 **The listing in CLAUDE.md, AGENTS.md, GEMINI.md and the Cursor rule is shorter.** `dt compile` rewrites it: a module's head line is its title, id, namespaces and its one-line description, with its path only when the module is your own; an installed package's collection that holds no record yet is a name on one "No records yet" line until its first record; a module with no collection listed is named on one "Also installed" line; the system collections and the mixins are one line of names each (`using-dreamteamer` holds each system collection's sentence). Nothing to do.
