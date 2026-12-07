@@ -24,7 +24,11 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ## 0.56.1 — a long-lived store walks each placed folder tree once per read
 
-**Faster reads in anything that holds one store open: the app, the extension, `dt web`.** A collection whose records live under another collection's folders (`storage.under`) had its freshness checked by walking that whole folder tree on every id listing, so a page that listed many collections walked the same trees hundreds of thousands of times. A read batch (`store.sharedWalks(fn)`) now walks each tree once and reuses it inside the batch. Every write clears it, so a write inside the batch is seen at once. Outside a batch nothing changes, and a write from another process is seen by the next batch. The CLI reads once per run and was already fast. Nothing to do: hosts that pass their read requests through `sharedWalks` get the speed-up. Inside a batch, a collection placed under another's folders reads only the parent folders that hold its subfolder, so a large parent tree costs one directory check per parent rather than a walk of everything below it.
+**Faster reads in anything that holds one store open, such as the app and the extension.** A collection whose records live under another collection's folders (`storage.under`) had its freshness checked by walking that whole folder tree on every id listing, so a page that listed many collections walked the same trees hundreds of thousands of times. A read batch (`store.sharedWalks(fn)`) now walks each tree once and reuses it while `fn` runs; it covers every store in the process, and only for the synchronous part of `fn`. Every write clears it, so a write inside the batch is seen at once. Outside a batch nothing changes, and a write from another process is seen by the next batch. The CLI reads once per run and was already fast.
+
+**Every walk of a placed collection is narrower.** It now checks only the parent folders that hold the collection's subfolder, instead of checking each parent folder on the way, so a parent collection with many records costs a few checks rather than one per record folder.
+
+Nothing to do: hosts that pass their read requests through `sharedWalks` get the speed-up.
 
 ---
 
