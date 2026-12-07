@@ -26,7 +26,7 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 **Faster reads in anything that holds one store open, such as the app and the extension.** A collection whose records live under another collection's folders (`storage.under`) had its freshness checked by walking that whole folder tree on every id listing, so a page that listed many collections walked the same trees hundreds of thousands of times. A read batch (`store.sharedWalks(fn)`) now walks each tree once and reuses it while `fn` runs; it covers every store in the process, and only for the synchronous part of `fn`. Every write clears it, so a write inside the batch is seen at once. Outside a batch nothing changes, and a write from another process is seen by the next batch. The CLI reads once per run and was already fast.
 
-**Every walk of a placed collection is narrower.** It now checks only the parent folders that hold the collection's subfolder, instead of checking each parent folder on the way, so a parent collection with many records costs a few checks rather than one per record folder.
+**Every walk of a placed collection asks less of the file system.** A parent folder that does not hold the collection's subfolder costs one existence check instead of several, and the check for a linked subfolder starts below the parent's own folder, which is already known to be a real directory.
 
 Nothing to do: hosts that pass their read requests through `sharedWalks` get the speed-up.
 
