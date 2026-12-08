@@ -58,7 +58,7 @@ describe("held-out: dt doctor refuses a secret-path that is a directory", () => 
     if (POSIX) fs.chmodSync(dir, 0o700) // owner-only, so only "not a file" can refuse it
     const env = { PROBE_TOKEN_PATH: dir }
     const cap = doctorProbe(ws.root, env)
-    const row = refusedRow(cap.checks, /: not a file/)
+    const row = refusedRow(cap.checks, /names a folder, not a file/)
     assert.ok(row, `no refused row in ${JSON.stringify(cap.checks)}`)
     assert.equal(row.state, "warn")
     assert.match(String(row.fix), /^dt setup probe --input token=/)
@@ -68,6 +68,9 @@ describe("held-out: dt doctor refuses a secret-path that is a directory", () => 
       JSON.stringify(cap.checks)
     )
     const text = run(ws.root, ["doctor"], env)
-    assert.match(text.stdout, / {2}⚠ token file {2}.*token-dir: not a file — fix: dt setup probe --input token=/)
+    assert.match(
+      text.stdout,
+      / {2}⚠ token file {2}PROBE_TOKEN_PATH names a folder, not a file — dt env set PROBE_TOKEN_PATH — fix: dt setup probe --input token=/
+    )
   })
 })

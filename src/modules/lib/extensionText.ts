@@ -3,13 +3,14 @@ import { scaffoldKey } from "./scaffoldKey.ts"
 export function extensionText({ id }: { id: string }): string {
   const key = scaffoldKey(id)
   return `// ${id} — the extension entry. \`activate(dt)\` receives the running engine's API; it returns what this
-// module contributes. The one setup unit asks for a token and names the .env write; the engine performs
-// it (confined, fingerprint-checked, never printed). Add commands, check, doctor or next as you need them.
+// module contributes. The one setup unit needs a token, a secret: the person sets it with \`dt env set ${key}\`
+// in a terminal (a hidden prompt), or on the module page — never --input. Add commands, check, doctor or next
+// as you need them.
 const KEY = '${key}';
 
 /** Read-only and synchronous: what is set up, from the environment the engine hands over. */
 function inspect(ctx) {
-	return { checks: [{ id: '${id}.token', status: ctx.env[KEY] ? 'configured' : 'missing', title: KEY, fix: 'dt setup ${id} --input token=<token>' }] };
+	return { checks: [{ id: '${id}.token', status: ctx.env[KEY] ? 'configured' : 'missing', title: KEY, fix: 'dt env set ${key}' }] };
 }
 
 /** What would run: one env action, ready once the token is known. */

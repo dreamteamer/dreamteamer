@@ -13,7 +13,7 @@ export function entitySource(
   id: string
 ): { file: string | null; dir: string | null; shipped: string | null } {
   const shape = entityShape(ws, kind)
-  const key = shape.folder ? `${kind}/${id}/SKILL.md` : `${kind}/${id}${shape.suffix}`
+  const key = shape.folder ? `${shape.dir}/${id}/SKILL.md` : `${shape.dir}/${id}${shape.suffix}`
   const src = readManifest(ws.root)?.entries?.[key]?.sources?.[0]
   const shipped = typeof src === "string" ? src : src?.path
   if (!shipped) return { file: null, dir: null, shipped: null }

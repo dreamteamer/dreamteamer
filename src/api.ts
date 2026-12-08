@@ -100,7 +100,7 @@ export const engineBin = fileURLToPath(new URL("../bin/dreamteamer.js", import.m
 export const engineRoot = path.dirname(path.dirname(engineBin))
 
 export { envContext } from "./workspace/envContext.ts"
-export { renderTemplate } from "./workspace/renderTemplate.ts"
+export { renderTemplate, SecretTemplateError } from "./workspace/renderTemplate.ts"
 export { parseEnvValues } from "./workspace/parseEnvValues.ts"
 // the one template grammar (`{{ field | filter:arg }}`): what a surface renders `record_title`,
 // `display.record.subtitle`, `card_title` and `item_title` with, so no surface keeps a second parser
@@ -126,6 +126,13 @@ export { updateCheck } from "./update/updateCheck.ts"
 // declared packages installed at another version than the checkout pins (a pulled upgrade) — `dt install` fixes them
 export { installDrift } from "./install/installDrift.ts"
 export { KINDS } from "./compile/consts.ts"
+export { setupStatus } from "./setup/items/setupStatus.ts"
+// cr-dt-012: the layered reader, the env listing and the one writer, for the app host and module code
+export { layeredEnv, readEnvLayer } from "./workspace/layeredEnv.ts"
+export { userEnvPath } from "./workspace/userEnvPath.ts"
+export { envStatus } from "./setup/items/envStatus.ts"
+export { EnvRefusal, setEnv, unsetEnv } from "./setup/lib/env-write.ts"
+export { envDeclarations, isSecret, isSecretPath } from "./setup/lib/secretKeys.ts"
 export { MANAGED_BLOCKS } from "./doctor/consts.ts"
 export { createCollection } from "./collections/createCollection.ts"
 export { removeCollection } from "./collections/removeCollection.ts"

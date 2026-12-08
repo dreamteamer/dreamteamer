@@ -42,7 +42,7 @@ interface CollectionsContext {
   repoOf: (moduleRoot: string) => string
   rel: (p: string) => string
   dataPath: string
-  vars: { env: Map<string, string>; workspaceFolder: string; declared: Set<string> }
+  vars: { env: Map<string, string>; workspaceFolder: string; declared: Set<string>; secret: ReadonlySet<string> }
   moduleId: (n: string) => string
   fail: (msg: string) => never
   warn: (msg: string) => void
@@ -134,7 +134,7 @@ const titleCase = (id: string): string =>
  * @param {(moduleRoot: string) => string} ctx.repoOf            workspace-relative git repo of a module root
  * @param {(p: string) => string} ctx.rel
  * @param {string} ctx.dataPath
- * @param {{env: Map<string,string>, workspaceFolder: string, declared: Set<string>}} ctx.vars  what an env-pointed `storage.path` renders against: this machine's .env values, the root, and every declared var
+ * @param {{env: Map<string,string>, workspaceFolder: string, declared: Set<string>, secret: ReadonlySet<string>}} ctx.vars  what an env-pointed `storage.path` renders against: this machine's layered values, the root, every declared var, and the keys it may never name
  * @param {(n: string) => string} ctx.moduleId
  * @param {(msg: string) => never} ctx.fail
  * @param {(msg: string) => void} ctx.warn
@@ -326,11 +326,12 @@ export function compileCollections(ctx: CollectionsContext): {
           env: vars.env,
           workspaceFolder: vars.workspaceFolder,
           declared: [...declared],
+          secret: vars.secret,
         })
       } catch (e) {
         unavailable = e.message
         warn(
-          `⚠ collection ${name}: storage.path ${a.path} cannot render on this machine — ${e.message}. Its records are unreachable here, and every record verb on ${name} refuses until ${keys.join(", ") || "it"} is set in .env`
+          `⚠ collection ${name}: storage.path ${a.path} cannot render on this machine — ${e.message}. Its records are unreachable here, and every record verb on ${name} refuses until ${keys.join(", ") || "it"} is set and the workspace recompiled — dt env set ${keys[0] ?? "<KEY>"}, then dt compile`
         )
       }
       if (rendered !== null) {

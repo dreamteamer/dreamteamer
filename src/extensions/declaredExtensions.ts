@@ -4,6 +4,7 @@ import { engineVersion } from "../runtime/runtime.ts"
 import type { PackageJson, Workspace } from "../types.ts"
 import { disablesPackage } from "./extensions.ts"
 import { satisfies } from "../lib/npm/satisfies.ts"
+import { manifestNames } from "../setup/lib/manifestKeys.ts"
 
 /**
  * The modules that declare an extension entry: the workspace's own `modules/<id>/` first, then its
@@ -44,8 +45,8 @@ export function declaredExtensions(
       version: pkg.version ?? "0.0.0",
       dir,
       entry: path.join(dir, entry),
-      env: pkg.dreamteamer.env ?? [],
-      vars: pkg.dreamteamer.vars ?? [],
+      env: manifestNames(pkg.dreamteamer.env),
+      vars: manifestNames(pkg.dreamteamer.vars),
     })
   }
   let inline: string[] = []

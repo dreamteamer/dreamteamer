@@ -18,7 +18,7 @@ export function unitEnvFor(
   const refused: SetupCheck[] = []
   for (const i of unit.inputs ?? []) {
     if (i.kind !== "secret-path" || !i.env || out[i.env] === undefined || String(out[i.env]).trim() === "") continue
-    const problem = secretPathProblem(expandHome(String(out[i.env]), home))
+    const problem = secretPathProblem(i.env, expandHome(String(out[i.env]), home))
     if (problem) {
       delete out[i.env]
       refused.push({

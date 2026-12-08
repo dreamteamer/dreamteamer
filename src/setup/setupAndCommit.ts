@@ -1,6 +1,6 @@
 import path from "node:path"
 import fs from "node:fs"
-import { parseEnvValues } from "../workspace/parseEnvValues.ts"
+import { flatEnv } from "../workspace/layeredEnv.ts"
 import type { Workspace } from "../types.ts"
 import { fillInputs } from "./fillInputs.ts"
 import { fold } from "./fold.ts"
@@ -8,6 +8,7 @@ import { runUnit } from "./runUnit.ts"
 import { droppedKeys, skippedUnits } from "./setup.ts"
 import { EXIT } from "../lib/consts.ts"
 import { ttyIO } from "./ttyIO.ts"
+import { secretNames } from "./lib/secretKeys.ts"
 import type { InputFlag, UnitResult } from "./types.ts"
 import { units } from "./units.ts"
 import { gitOk } from "../lib/git/gitOk.ts"
@@ -60,11 +61,12 @@ export async function setupAndCommit(
     try {
       const filled = await fillInputs(fresh_units, {
         flags: inputFlags,
-        env: { ...dotenv(fresh), ...processEnv },
+        env: flatEnv(fresh, processEnv),
         tty,
         noInput,
         prompt: io?.prompt ?? term?.prompt ?? null,
         lenient: true,
+        secret: secretNames(fresh),
       })
       ignored = filled.ignored
       const written = new Map<string, { unit: string; value: unknown }>() // one run never lets two units disagree on a key (he3)
@@ -79,6 +81,7 @@ export async function setupAndCommit(
           processEnv,
           drop: droppedKeys(filled.problems, u.id),
           written,
+          layered: filled.layered.get(u.id),
         })
         const problems = filled.problems.filter(m => m.unit === u.id)
         const missing = [
@@ -131,9 +134,4 @@ export async function setupAndCommit(
       committed = paths
   }
   return { code, results, committed, ignored }
-}
-
-const dotenv = (ws: Workspace): Record<string, string> => {
-  const file = path.join(ws.root, ".env")
-  return fs.existsSync(file) ? Object.fromEntries(parseEnvValues(fs.readFileSync(file, "utf8"))) : {}
 }

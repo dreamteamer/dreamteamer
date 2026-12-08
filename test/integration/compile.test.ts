@@ -1356,7 +1356,8 @@ describe("the orientation block is grouped by module", () => {
       /^- `\/hr:open-role` — Open a role\.$/m,
       "the commands list types it with a colon"
     )
-    assert.match(block, /^VERBS — [^\n]*Collections with bound commands: hr\/positions\.$/m)
+    // the engine's own setup commands bind env in every workspace
+    assert.match(block, /^VERBS — [^\n]*Collections with bound commands: env · hr\/positions\.$/m)
     assert.equal(dt(ws.root, "add", "hr/positions", "--name", "Clerk").code, 0)
     const next = JSON.parse(dt(ws.root, "next", "hr/positions/clerk", "--json").stdout).commands[0]
     assert.equal(next.name, "hr/open-role")

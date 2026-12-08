@@ -5,7 +5,7 @@ import { parseEnvValues } from "../../src/workspace/parseEnvValues.ts"
 import { renderTemplate } from "../../src/workspace/renderTemplate.ts"
 
 const env = parseEnvValues('FILES_FOLDER=/My Drive/hq\n# comment\nSECRET_KEY=shh\nQUOTED="a b"\n')
-const ctx = { env, workspaceFolder: "/ws", declared: ["FILES_FOLDER"] }
+const ctx = { env, workspaceFolder: "/ws", declared: ["FILES_FOLDER"], secret: new Set<string>() }
 
 test("parses values, comments, quotes", () => {
   assert.equal(env.get("FILES_FOLDER"), "/My Drive/hq")
@@ -27,18 +27,18 @@ test("declared but unset key fails loudly", () => {
 })
 test("declared but EMPTY value fails exactly like an unset key — same message, not a second one", () => {
   const envWithEmpty = parseEnvValues("EMPTY_KEY=\n")
-  const c3 = { env: envWithEmpty, workspaceFolder: "/ws", declared: ["EMPTY_KEY"] }
+  const c3 = { env: envWithEmpty, workspaceFolder: "/ws", declared: ["EMPTY_KEY"], secret: new Set<string>() }
   assert.throws(
     () => renderTemplate("${env:EMPTY_KEY}", c3),
-    /\$\{env:EMPTY_KEY\} is declared but has no value in \.env on this machine/
+    /\$\{env:EMPTY_KEY\} is declared but has no value on this machine/
   )
 })
 test("declared but WHITESPACE-ONLY value fails exactly like an unset key", () => {
   const envWithBlank = parseEnvValues('BLANK_KEY="   "\n')
-  const c4 = { env: envWithBlank, workspaceFolder: "/ws", declared: ["BLANK_KEY"] }
+  const c4 = { env: envWithBlank, workspaceFolder: "/ws", declared: ["BLANK_KEY"], secret: new Set<string>() }
   assert.throws(
     () => renderTemplate("${env:BLANK_KEY}", c4),
-    /\$\{env:BLANK_KEY\} is declared but has no value in \.env on this machine/
+    /\$\{env:BLANK_KEY\} is declared but has no value on this machine/
   )
 })
 test("un-namespaced ${VAR} is inert — prose survives", () => {

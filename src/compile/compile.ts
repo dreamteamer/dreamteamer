@@ -7,7 +7,9 @@ import { ensureEditorRecommendation } from "./ensureEditorRecommendation.ts"
 import { ensureEnvExample } from "./lib/ensureEnvExample.ts"
 import { namespaceProblems } from "./lib/namespaceProblems.ts"
 import { normalizeNamespaces } from "../record/normalizeNamespaces.ts"
-import { parseEnvValues } from "../workspace/parseEnvValues.ts"
+import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
+import { unrenderedNames } from "../setup/lib/secretKeys.ts"
+import { manifestKeys, manifestNames } from "../setup/lib/manifestKeys.ts"
 import { placedRecords } from "../record/placedRecords.ts"
 import { storageOf } from "../record/storageOf.ts"
 import { slug } from "../record/template.ts"
@@ -29,6 +31,7 @@ import type {
   Workspace,
 } from "../types.ts"
 import { KINDS } from "./consts.ts"
+import { setupItemErrors, type ItemPackage, type ItemSource } from "./lib/setupItemErrors.ts"
 import { MANIFEST_KEYS, SCRIPT_NAME } from "./consts.ts"
 import { bindingErrors } from "./lib/bindingErrors.ts"
 import { compileCollections } from "./lib/compileCollections.ts"
@@ -356,6 +359,19 @@ export function compile(ws: Workspace): 0 {
   const moduleVersions = new Map<string, string>() // module name -> its package.json version
   const moduleFloors = new Map<string, Record<string, string>>() // module name -> npm `peerDependencies` — a version floor on a sibling module
   const modulePresets = new Map<string, Record<string, string>>() // module preset name -> { member name: exact version } (CR-dt-008)
+  const items: ItemSource[] = [] // every package's setup items, as authored
+  const builtItems = new Map<string, Record<string, unknown>>() // id -> the record compile builds from every declaration
+  const itemPackages: ItemPackage[] = [] // every package's name, short id, version and manifest keys
+  // per key: true while every item declaring it is optional with a default — only then never "missing from .env"
+  const quietKeys = new Map<string, boolean>()
+  // every declaration of a key that states its scope or secret (cr-dt-012): an item, a module's or the
+  // workspace's object entry — two that disagree are refused below, naming both
+  const envDecls = new Map<string, { from: string; scope?: unknown; secret?: unknown }[]>()
+  const declareOnce = (k: string, from: string, d: { scope?: unknown; secret?: unknown }): void => {
+    if (d.scope === undefined && d.secret === undefined) return
+    if (!envDecls.has(k)) envDecls.set(k, [])
+    envDecls.get(k).push({ from, scope: d.scope, secret: d.secret })
+  }
   const moduleLocalAssets = [] // {rel, owner, base} — validated with the workspace's own, below
   // the package.json `dreamteamer` block is a closed set of snake_case keys, the workspace's and
   // every module's alike — a key outside it is a typo or a spelling this engine does not read
@@ -523,12 +539,36 @@ export function compile(ws: Workspace): 0 {
           )
         if (!sink.has(k)) sink.set(k, [])
         sink.get(k).push(source.name)
+        if (typeof entry === "object") declareOnce(k, `${source.name}'s dreamteamer.${key}`, entry)
         if (typeof entry === "object" && !envMeta.has(k))
           envMeta.set(k, {
             description: entry.description ? String(entry.description) : undefined,
             example: entry.example !== undefined ? String(entry.example) : undefined,
           })
       }
+    }
+    // setup items (cr-dt-011), read here so an env-var or path item's key joins the declared env — or,
+    // with `reference: true`, the requested vars — before .env is read; their rules are checked below
+    const keysOf = (k: string): string[] => manifestNames(mpkg.dreamteamer?.[k])
+    itemPackages.push({
+      name: source.name,
+      id: moduleId(source.name),
+      version: mpkg.version,
+      env: keysOf("env"),
+      vars: keysOf("vars"),
+    })
+    // the folder's old name ships nothing under this engine: refused by name, never compiled as nothing
+    for (const old of [path.join(source.root, "env-setup-items"), path.join(source.root, "system", "env-setup-items")])
+      if (fs.existsSync(old))
+        fail(
+          `module "${source.name}": ${rel(old)}/ is the old name of its setup items' folder — move each item to env-items/<id>.item.yaml (a key's id is the key in capitals, FILES_FOLDER; anything else a lowercase slug), drop its env field, and list env-items in the package's files`
+        )
+    const itemDir = kindDir(source.root, "env-items")
+    for (const name of fs.existsSync(itemDir) ? fs.readdirSync(itemDir).sort() : []) {
+      if (name.startsWith(".")) continue
+      const file = rel(path.join(itemDir, name))
+      const fields = loadSource(fs.readFileSync(path.join(itemDir, name), "utf8"), file) ?? {}
+      items.push({ id: name.replace(/\.item\.yaml$/, ""), module: source.name, file, fields })
     }
     // Gathered here because mpkg is already parsed; refused below, next to the workspace's own
     // declaration. The classic layout pushes the ROOT itself as an inline source, whose
@@ -539,65 +579,101 @@ export function compile(ws: Workspace): 0 {
         moduleLocalAssets.push({ rel, owner: source.name, base: source.root })
     }
   }
+  {
+    const units = extensions.flatMap(e => (e.setup ?? []).map(u => ({ id: u.id, module: e.name, inputs: u.inputs })))
+    // the packages the last compile held: on a claim, the one it did not hold is the incoming one
+    const before = prevManifest?.modules ? new Set(prevManifest.modules.map(m => m.name)) : null
+    const built = setupItemErrors(items, units, itemPackages, before)
+    for (const w of built.warnings) console.warn(`⚠ ${w}`)
+    if (built.errors.length) fail(built.errors.join("\n"))
+    // a key item's key joins the declared env — or, set `reference: true` by every module that declares it,
+    // the requested vars — before .env is read; its description is the key's `.env.example` line
+    const rootName = sources.find(s => s.root === root)?.name
+    for (const [id, r] of built.records) {
+      builtItems.set(id, r)
+      const k = r.env as string | undefined
+      if (!k) continue
+      const mods = r.modules as string[]
+      declareOnce(k, `env/${id}`, r as { scope?: unknown; secret?: unknown })
+      const sink = r.reference && !mods.includes(rootName) ? requestedVars : declaredEnv
+      sink.set(k, [...(sink.get(k) ?? []), ...mods])
+      quietKeys.set(k, r.needed === "optional" && r.default !== undefined)
+      if (r.description && !envMeta.has(k)) envMeta.set(k, { description: String(r.description) })
+    }
+  }
   // `dreamteamer.vars` is the WORKSPACE's own declaration (root package.json, not a module's): the
   // keys a `${env:NAME}` template is allowed to name. Same missing-key question as
   // `dreamteamer.env`, one .env parse, two warnings — a module needs its key to RUN, a var is
   // needed the moment someone calls `dt resolve`, and only the workspace can declare one.
-  if (config.vars !== undefined && (!Array.isArray(config.vars) || config.vars.some(v => typeof v !== "string"))) {
-    fail(`dreamteamer.vars must be a list of env key names (got ${JSON.stringify(config.vars)})`)
+  // each entry a bare name or `{ name, description, example, scope, secret, input }`, read through the one
+  // normaliser (cr-dt-012, ENV D24) — an object entry used to be refused here
+  if (
+    config.vars !== undefined &&
+    (!Array.isArray(config.vars) || manifestKeys(config.vars).length !== config.vars.length)
+  )
+    fail(
+      `dreamteamer.vars must be a list of env key names or { name, description, example } objects (got ${JSON.stringify(config.vars)})`
+    )
+  for (const k of ["env", "vars"] as const)
+    for (const e of config[k] ?? [])
+      if (typeof e === "object") declareOnce(e.name, `the workspace's dreamteamer.${k}`, e)
+  for (const e of manifestKeys(config.vars))
+    if (!envMeta.has(e.name) && (e.description || e.example))
+      envMeta.set(e.name, { description: e.description, example: e.example })
+  const declaredVars = manifestNames(config.vars)
+  // two declarations of one key that disagree on where it is written or whether it is a secret: refused,
+  // naming both, like the other shared-key disagreements (cr-dt-012, ENV D6). Only what a declaration
+  // states is compared — a bare name states neither.
+  {
+    const clashes: string[] = []
+    for (const [k, decls] of envDecls)
+      for (const field of ["scope", "secret"] as const) {
+        const stated = decls.filter(d => d[field] !== undefined)
+        const other = stated.find(d => d[field] !== stated[0][field])
+        if (other)
+          clashes.push(
+            `${k} is declared by ${stated[0].from} and by ${other.from} with another ${field} — they must agree`
+          )
+      }
+    if (clashes.length) fail(clashes.join("\n"))
   }
-  const declaredVars = config.vars ?? []
   for (const [k, mods] of requestedVars) {
     if (!declaredVars.includes(k))
       for (const mod of mods)
         console.warn(`⚠ module ${mod} reads \${env:${k}} — add it to the workspace's dreamteamer.vars`)
   }
-  // ⚠ THE ONE PARSE of .env, shared with the collections pass: an env-pointed `storage.path`
-  // renders against exactly the values the warnings below name keys from. Values never reach any
-  // output or the manifest; a rendered storage path is the one thing a value becomes, and it lands
-  // only in the gitignored runtime. `declared` is the workspace's own list plus every module's
-  // request — the descriptor that names a var is the request to render it (compile-collections).
-  const envPath = path.join(root, ".env")
-  const parsedEnv = parseEnvValues(fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf8") : "")
+  // ⚠ THE ONE READ of the env layers (cr-dt-012: the shell, the workspace .env, the user file), shared with
+  // the collections pass: an env-pointed `storage.path` renders against exactly the values the warnings
+  // below name keys from. Values never reach any output or the manifest; a rendered storage path is the
+  // one thing a value becomes, and it lands only in the gitignored runtime. `declared` is the workspace's
+  // own list plus every module's request — the descriptor that names a var is the request to render it.
+  // An empty or whitespace value is absent in its layer, as resolve's renderTemplate reads it, so
+  // `FILES_FOLDER=` warns here exactly as a missing key does.
+  const layered = layeredEnv({ root })
   const storageVars = {
-    env: parsedEnv,
+    env: new Map([...layered].map(([k, v]) => [k, v.value])),
     workspaceFolder: root,
     declared: new Set([...declaredVars, ...requestedVars.keys()]),
+    // a storage path naming a secret or a secret file's path is refused, as `dt resolve` refuses it
+    secret: unrenderedNames(ws),
   }
-  if (declaredEnv.size || declaredVars.length) {
-    // .env is parsed for KEY names ONLY — values never reach any output or the manifest
-    if (!fs.existsSync(envPath)) {
-      if (declaredEnv.size)
-        console.warn(`⚠ no .env — modules declare env keys: ${[...declaredEnv.keys()].join(", ")} (see .env.example)`)
-      if (declaredVars.length)
-        console.warn(
-          `⚠ no .env — dreamteamer.vars declares ${declaredVars.join(", ")}, so no \${env:…} template can render here (see .env.example)`
-        )
-    } else {
-      // ⚠ THE ONE PARSER, not a key regex of our own. This used to hand-roll
-      // `/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/`, which accepted two lines
-      // `parseEnvValues` deliberately drops (`KEY =value`, and an indented key) and scanned a
-      // quoted value's continuation lines for keys. Either disagreement produces the worst
-      // pairing there is: compile says nothing and then `dt resolve` answers "no value in
-      // .env" about a line the operator is looking straight at. Values are read here and
-      // never printed — the warnings below name keys only.
-      // A key present with an EMPTY (or whitespace-only) value is treated as absent, same as
-      // resolve's renderTemplate — `FILES_FOLDER=` must warn here exactly as `FILES_FOLDER`
-      // missing entirely would, or compile says nothing and resolve fails on the same line.
-      const present = new Set([...parsedEnv].filter(([, v]) => v.trim() !== "").map(([k]) => k))
-      for (const [k, mods] of declaredEnv) {
-        if (present.has(k)) continue
-        const about = envMeta.get(k)?.description ? ` (${envMeta.get(k).description})` : ""
-        for (const mod of mods)
-          console.warn(`⚠ module ${mod} declares env key ${k}${about} — missing from .env (see .env.example)`)
-      }
-      for (const k of declaredVars) {
-        if (present.has(k)) continue
-        console.warn(
-          `⚠ dreamteamer.vars declares ${k} — missing from .env, so \${env:${k}} cannot render on this machine`
-        )
-      }
-    }
+  for (const [k, mods] of declaredEnv) {
+    if (layered.has(k) || quietKeys.get(k)) continue
+    const about = envMeta.get(k)?.description ? ` (${envMeta.get(k).description})` : ""
+    for (const mod of mods) console.warn(`⚠ module ${mod} declares env key ${k}${about} — not set (dt env set ${k})`)
+  }
+  for (const k of declaredVars) {
+    if (layered.has(k)) continue
+    console.warn(
+      `⚠ dreamteamer.vars declares ${k} — not set, so \${env:${k}} cannot render on this machine (dt env set ${k})`
+    )
+  }
+  // a shell export that hides a file's value: the terminal and a Dock-launched app then read different
+  // values, so it is named — the key and the file, never either value (ENV D15)
+  for (const k of new Set([...declaredEnv.keys(), ...declaredVars])) {
+    const v = layered.get(k)
+    if (v?.source === "shell" && v.hides.length)
+      console.warn(`⚠ ${k}: the shell's value hides ${v.hides.map(h => ENV_DISPLAY[h]).join(" and ")}`)
   }
 
   // Two root files kept current on every compile, both cheap and both about the FIRST run of a
@@ -617,17 +693,7 @@ export function compile(ws: Workspace): 0 {
     }
     // the workspace's own declarations are never dropped; and a declared module not on disk yet (a git
     // module before `dt install`, a dependency before `npm install`) would drop keys it still declares
-    const ownEnv: unknown[] = config.env ?? []
-    const keep = [
-      ...declaredVars,
-      ...ownEnv.flatMap(e =>
-        typeof e === "string"
-          ? [e]
-          : e && typeof e === "object" && "name" in e && typeof e.name === "string"
-            ? [e.name]
-            : []
-      ),
-    ]
+    const keep = [...declaredVars, ...manifestNames(config.env)]
     const complete = !Object.keys(pkg.dependencies ?? {}).some(
       n => !fs.existsSync(path.join(root, "node_modules", n, "package.json"))
     )
@@ -903,7 +969,8 @@ export function compile(ws: Workspace): 0 {
             contributedBy.add(source.name)
             continue
           }
-          addEntry(path.join(kind, name), srcPath)
+          // a setup item is staged below as the record built from every declaration of its id
+          if (kind !== "env-items") addEntry(path.join(kind, name), srcPath)
           contributedBy.add(source.name)
           counts[kind]++
         } else {
@@ -918,6 +985,19 @@ export function compile(ws: Workspace): 0 {
       }
     }
   }
+
+  // setup items: one built record per id (cr-dt-011, ESI D16-D18), its sources every declaration of it in
+  // module order — so staleness reads each file, and `dt set` finds the first
+  for (const [id, r] of builtItems) {
+    const decls = items
+      .filter(i => i.id === id)
+      .sort((a, b) => (r.modules as string[]).indexOf(a.module) - (r.modules as string[]).indexOf(b.module))
+    entries.set(`env-items/${id}.item.yaml`, {
+      sources: decls.map(i => ({ path: i.file, hash: sha256(fs.readFileSync(path.join(root, i.file))) })),
+      bytes: Buffer.from(dump(r)),
+    })
+  }
+  if (builtItems.size) counts["env-items"] = builtItems.size
 
   // ui-view overlays: a same-id view carrying `overlay: true` MERGES onto the shipped one
   // The way a collection overlay refines a descriptor it does not own, so a workspace changes a

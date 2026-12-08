@@ -73,7 +73,7 @@ If your module needs something per machine, declare a **setup unit**. This is th
 const KEY = 'NORTHWIND_TOKEN';
 
 function inspect(ctx) {
-  return { checks: [{ id: 'northwind.token', status: ctx.env[KEY] ? 'configured' : 'missing', title: KEY, fix: 'dt setup northwind --input token=<token>' }] };
+  return { checks: [{ id: 'northwind.token', status: ctx.env[KEY] ? 'configured' : 'missing', title: KEY, fix: 'dt env set NORTHWIND_TOKEN' }] };
 }
 
 function plan(ctx, inputs) {
@@ -98,7 +98,7 @@ The action carrying `env: { KEY: value }` is the **env action**. Your code names
 - **`inspect` is synchronous and read-only.** `npx dreamteamer status` calls it on every run.
 - **Anything else is an `apply` action.** A download or a change to the machine names its effects, and the engine asks the person before running each one.
 
-Whoever installs the module runs `npx dreamteamer setup northwind --input token=<token>`, and `status` shows the unit go from `configured` to `ready`. (`dt`, as in the `fix` line above, is the short name of the same CLI.)
+Whoever installs the module runs `npx dreamteamer env set NORTHWIND_TOKEN` in a terminal: it asks for the token at a hidden prompt and writes it, never printing it. A password manager can pipe it instead (`env set NORTHWIND_TOKEN --stdin`), and the module page's Environment section writes it too. A token is never given with `--input`, which would leave it in the shell's history; the engine refuses one. `status` then shows the unit go from `missing` to `configured`. (`dt`, as in the `fix` line above, is the short name of the same CLI.)
 
 ## 4. Test
 

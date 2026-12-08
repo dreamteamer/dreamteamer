@@ -1,0 +1,7 @@
+name: Five helper access
+description: The helper reads a protected folder
+kind: permission
+performer: owner
+grant: full-disk-access
+grants_to: FiveHelper
+instructions: Only the helper needs it, never a terminal.

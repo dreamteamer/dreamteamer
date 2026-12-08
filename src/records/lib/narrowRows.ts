@@ -68,7 +68,7 @@ export function narrowRows(store: Store, d: Descriptor, collection: string, flag
   const bf = bodyField(d)
   const rows = []
   const files = new Map()
-  for (const { id, fields, file } of store.readAll(collection)) {
+  for (const { id, fields, file } of store.readAll(collection, { computed: true })) {
     // ONE walk, not one per record
     if (!filters.every(([k, v]) => String(fields[k] ?? "") === String(v))) continue
     if (where && !matchesFilter({ ...fields, id }, where, resolve)) continue

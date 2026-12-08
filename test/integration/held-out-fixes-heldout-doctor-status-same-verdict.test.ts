@@ -63,7 +63,7 @@ const statusProbe = (root, env = {}) => {
   return l
 }
 
-const REFUSED = /readable by other users|: not a file|: no such file/
+const REFUSED = /names a file others can read|names a folder, not a file|names no file/
 
 describe("held-out: doctor and status agree on one workspace", () => {
   test("for an owner-only, a loose, a directory, a missing and an unset secret-path: the same refused rows, and status ready exactly when doctor is READY", () => {

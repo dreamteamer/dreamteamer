@@ -4,7 +4,6 @@ import type { SetupAction, SetupContext, SetupInputs, SetupPlan, Workspace } fro
 import { consent } from "./lib/consent.ts"
 import { EnvRefusal } from "./lib/env-write.ts"
 import { fingerprint } from "./lib/fingerprint.ts"
-import { gitExposure } from "./lib/gitExposure.ts"
 import { judgeEnvAction } from "./lib/judgeEnvAction.ts"
 import { leftoverTemps } from "./lib/leftoverTemps.ts"
 import { redact } from "./lib/redact.ts"
@@ -14,6 +13,8 @@ import { isEnvAction } from "./lib/setup-contract.ts"
 import { receiptDir, unitEnv } from "./setup.ts"
 import type { DrivenUnit, PendingAction, SetupIO, UnitRun } from "./types.ts"
 import { writeEnvAtomic } from "./lib/writeEnvAtomic.ts"
+import { envTarget } from "./lib/envTarget.ts"
+import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
 
 /**
  * Run one unit: inspect → plan(inputs) → apply what is consented → inspect. Never throws for a
@@ -33,6 +34,9 @@ export async function runUnit(
     api = null,
     drop = [],
     written = new Map(),
+    only = null,
+    held = new Map(),
+    layered = new Map(),
   }: {
     inputs?: SetupInputs
     allow?: Set<string>
@@ -44,6 +48,11 @@ export async function runUnit(
     api?: SetupContext["dt"]
     drop?: string[]
     written?: Map<string, { unit: string; value: unknown }>
+    /** `--item`: the actions that may run; every other is listed, never offered */
+    only?: Set<string> | null
+    held?: Map<string, string>
+    /** the env keys `fillInputs` filled from the layered env, with the value filled (no flag, prompt or default) */
+    layered?: Map<string, unknown>
   } = {}
 ): Promise<UnitRun> {
   // the env is re-read after every applied action: a safe action's whole point is often to write the
@@ -64,48 +73,80 @@ export async function runUnit(
     refused = new Set<string>()
   // an env action is the engine's to perform (D61): judged when the plan is read against the file as
   // it was when the plan ran (the fingerprint taken before `plan`, so a plan that touches .env itself
-  // makes the write refuse), then written by rename instead of handed to apply
-  const envFile = path.join(ws.root, ".env")
+  // makes the write refuse), then written by rename instead of handed to apply. The file is always the
+  // workspace .env (ENV Q1), resolved by the one resolver — through a linked worktree's link to the
+  // primary's — for the text, the fingerprint, the temp sweep, the exposure check and the write alike
+  const target = () => envTarget(ws, "workspace")
   const envText = () => {
     try {
-      return fs.readFileSync(envFile, "utf8")
+      return fs.readFileSync(target().real, "utf8")
     } catch {
       return ""
     }
   }
   const snapshot = (): string | Error => {
     try {
-      return fingerprint(envFile)
+      return fingerprint(target())
     } catch (e) {
       return e
     }
   }
+  // a value the shell or the user file already gives is read there: an env action never copies it into the
+  // workspace .env, a secret included — nothing moves a value but dt env move (ENV D16, cr-dt-012 h7). A key
+  // the person gave (a flag, the prompt) or the unit made itself is written as before
+  const notCopied = (a: SetupAction & { env: Record<string, unknown> }): SetupAction => {
+    if (!layered.size) return a
+    const now = layeredEnv(ws, processEnv)
+    const copies = Object.keys(a.env).filter(k => {
+      const source = now.get(k)?.source
+      return layered.has(k) && layered.get(k) === a.env[k] && (source === "shell" || source === "user")
+    })
+    if (!copies.length) return a
+    const env = Object.fromEntries(Object.entries(a.env).filter(([k]) => !copies.includes(k)))
+    if (Object.keys(env).length) return { ...a, env }
+    const from = [...new Set(copies.map(k => now.get(k).source))]
+      .map(src => (src === "shell" ? "the shell" : ENV_DISPLAY.user))
+      .join(" and ")
+    return {
+      ...a,
+      env,
+      state: "done",
+      reason: `${copies.join(", ")} already read from ${from} — never copied into .env`,
+    }
+  }
   const judge = (actions: SetupAction[], expect: string | Error): SetupAction[] =>
-    actions.map(a => {
-      if (!isEnvAction(a)) return a
+    actions.map(original => {
+      if (!isEnvAction(original)) return original
+      const a = notCopied(original)
+      if (a.state === "done" && !Object.keys(a.env ?? {}).length) return a
       if (expect instanceof Error)
         return judgeEnvAction(
           { ...a, state: "blocked", reason: expect.message },
           { declared: unit.declared ?? new Set(), text: "", expect: null }
         )
+      const t = target()
       return judgeEnvAction(a, {
         declared: unit.declared ?? new Set(),
         text: envText(),
-        temps: leftoverTemps(envFile),
-        exposure: gitExposure(ws.root, ".env"),
+        temps: leftoverTemps(t),
+        exposure: t.exposure(),
         expect,
         written,
         unit: unit.id,
       })
     })
   // what is listed as pending is printed (and under --json, whole): an env action is listed by the KEYS it
-  // would write, never its values; a reason is failure text, redacted (D67)
-  const withReason = (a: SetupAction, extra: { why: string }): PendingAction => ({
-    ...a,
-    ...extra,
-    ...(isEnvAction(a) ? { env: Object.keys(a.env ?? {}) } : {}),
-    ...(a.reason !== undefined ? { reason: redact(a.reason) } : {}),
-  })
+  // would write, never its values, and never its plan-time fingerprint (`expect`: a later apply plans
+  // again); a reason is failure text, redacted (D67)
+  const withReason = (a: SetupAction, extra: { why: string }): PendingAction => {
+    const { expect: _fingerprint, ...rest } = a as SetupAction & { expect?: string }
+    return {
+      ...rest,
+      ...extra,
+      ...(isEnvAction(a) ? { env: Object.keys(a.env ?? {}) } : {}),
+      ...(a.reason !== undefined ? { reason: redact(a.reason) } : {}),
+    }
+  }
   // the plan is asked again after every applied action: an action's preconditions are often what the
   // previous one made (a venv before the download, a key in .env before the check that reads it), so
   // one pass would leave them pending for a second call that a person should not have to make
@@ -129,9 +170,12 @@ export async function runUnit(
     for (const action of judge(planned.actions ?? [], expect)) {
       if (done.has(action.id)) continue
       if (action.state && action.state !== "ready") {
-        if (action.state !== "done")
-          pending.push(withReason(action, { why: action.state === "needs-input" ? "needs input" : action.state }))
+        if (action.state !== "done") pending.push(withReason(action, { why: whyOf(action.state) }))
         else done.add(action.id)
+        continue
+      }
+      if (only && !only.has(action.id)) {
+        pending.push(withReason(action, { why: held.get(action.id) ?? "not named by --item" }))
         continue
       }
       if (refused.has(action.id)) {
@@ -169,14 +213,16 @@ export async function runUnit(
     if (isEnvAction(next)) {
       // the engine's own write: refused only when the file moved since the plan (or cannot be written)
       try {
+        const t = target()
         const { text, changed } = setEnvValues(envText(), next.env)
-        writeEnvAtomic(ws.root, text, next.expect)
+        writeEnvAtomic(t, text, next.expect)
         for (const k of changed) written.set(k, { unit: unit.id, value: next.env[k] })
         // a ready env action's reason is the unit's note on what it wrote or left out (a malformed row it
         // skipped); printed after the write, redacted like every reason (D67)
         applied.push({
           id: next.id,
-          changed: [".env"],
+          // the workspace-relative name a commit would stage: the target's file (from a worktree, its link)
+          changed: [path.basename(t.real)],
           message: `wrote .env (${changed.join(", ")})${next.reason ? ` — ${redact(next.reason)}` : ""}`,
         })
         ctx.env = envFor()
@@ -211,8 +257,8 @@ export async function runUnit(
     pending = judge(last.actions ?? [], expect)
       .filter(a => !done.has(a.id) && a.state !== "done")
       .map(a => {
-        if (a.state && a.state !== "ready")
-          return withReason(a, { why: a.state === "needs-input" ? "needs input" : a.state })
+        if (a.state && a.state !== "ready") return withReason(a, { why: whyOf(a.state) })
+        if (only && !only.has(a.id)) return withReason(a, { why: held.get(a.id) ?? "not named by --item" })
         if (a.kind === "verify" && !verify) return withReason(a, { why: "run with --verify" })
         if (a.runBy === "owner" || (a.effects ?? []).some(e => e.kind === "account"))
           return withReason(a, { why: "the owner's step: dt setup <unit> --authorize" })
@@ -225,3 +271,7 @@ export async function runUnit(
   }
   return { checks: safeInspect(unit, ctx), applied, pending, failed, needs }
 }
+
+/** A pending action's why, from its state: an owner entry (a permission item) is the owner's act, never a flag's. */
+const whyOf = (state: string): string =>
+  state === "needs-input" ? "needs input" : state === "owner" ? "the owner's act" : state

@@ -42,6 +42,7 @@ export const KINDS: readonly string[] = [
   "command-bindings",
   "ui-views",
   "mixins",
+  "env-items",
 ]
 
 export const KNOWN_HARNESSES = ["claude-code", "codex", "pi", "gemini-cli", "cursor"]

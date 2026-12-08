@@ -55,12 +55,14 @@ A module never imports the engine and never imports another module. The engine r
 ## 3. setup — the unit
 
 A module that needs something per machine (a token, a folder, a download) declares a setup unit. The
-scaffold's, with its comments removed:
+scaffold's, with its comments removed. Its token is a secret, so the person sets it with
+`dt env set ACME_TOKEN` in a terminal (a hidden prompt) or on Modules › acme › Environment in the app —
+never with `--input`, which `dt setup` refuses for a secret (exit 2):
 
 ```js
 const KEY = 'ACME_TOKEN';
 function inspect(ctx) {
-  return { checks: [{ id: 'acme.token', status: ctx.env[KEY] ? 'configured' : 'missing', title: KEY, fix: 'dt setup acme --input token=<token>' }] };
+  return { checks: [{ id: 'acme.token', status: ctx.env[KEY] ? 'configured' : 'missing', title: KEY, fix: 'dt env set ACME_TOKEN' }] };
 }
 function plan(ctx, inputs) {
   const token = inputs.token ?? ctx.env[KEY];
@@ -138,7 +140,8 @@ built files in `files`, or the gate judges the unbuilt package.
 cd modules/acme && npm publish --access public
 ```
 
-A consumer: `dt install @acme/acme`, then `dt setup acme --input token=<token>`.
+A consumer: `dt install @acme/acme`, then `dt env set ACME_TOKEN` in a terminal (typed at a hidden
+prompt, never on a command line) or on Modules › acme › Environment in the app.
 
 ## what a pin buys
 

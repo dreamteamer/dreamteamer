@@ -530,7 +530,7 @@ scenario(
     dt(c, ["install", "@probe/setup", "--from", FROM, "--no-input"])
     const rc = dt(c, ["setup", "probe", "--input", "label=x"], { PROBE_TOUCH_ENV: "1" })
     ok(
-      rc.code === 1 && /\.env changed after the preview — nothing was written/.test(rc.stdout),
+      rc.code === 1 && /\.env changed after it was read — nothing was written; run it again/.test(rc.stdout),
       `failed at exit 1: ${rc.code}`
     )
   }

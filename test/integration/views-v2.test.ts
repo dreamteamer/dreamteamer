@@ -237,7 +237,7 @@ describe("a v2 command-binding", () => {
     const text = readFile(w.root, "CLAUDE.md")
     assert.match(
       text,
-      /^VERBS — `dt next <collection>\[\/<id>\]` names the commands bound to a record[^\n]*Collections with bound commands: health\/visits\.$/m
+      /^VERBS — `dt next <collection>\[\/<id>\]` names the commands bound to a record[^\n]*Collections with bound commands: env · health\/visits\.$/m
     )
     assert.doesNotMatch(text, /available when|done when|\/prescribe \(/)
   })
@@ -252,7 +252,7 @@ describe("a v2 command-binding", () => {
     const w = clinic({ bindings: { "prescribe--visits": gated } })
     assert.equal(dt(w.root, "compile").code, 0)
     const text = readFile(w.root, "CLAUDE.md")
-    assert.match(text, /Collections with bound commands: health\/visits\./)
+    assert.match(text, /Collections with bound commands: env · health\/visits\./)
     assert.doesNotMatch(text, /object Object|available when|kind=intake/)
   })
 

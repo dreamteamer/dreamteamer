@@ -1,0 +1,10 @@
+command: commands/setup/run
+collection: collections/env
+scope: record
+description: set up this item on this machine
+available_when:
+  state:
+    _in: [missing, configured, unverified, blocked]
+done_when:
+  state:
+    _eq: ready

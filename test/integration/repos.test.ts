@@ -63,7 +63,7 @@ describe("it fails loudly rather than inventing a directory", () => {
     const ws = withVars(["REPOS_FOLDER"], { REPOS_FOLDER: "" })
     assert.throws(
       () => repoPath(ws.ws, { name: "acme", path: "${env:REPOS_FOLDER}/acme" }),
-      /declared but has no value in \.env/
+      /declared but has no value on this machine/
     )
   })
 

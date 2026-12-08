@@ -2,7 +2,7 @@
 // The test runner. Zero dependencies — node:test and nothing else.
 //
 //   npm test                     tiers 1+2, dot reporter, seconds
-//   npm test -- --only=namespace  just the files whose path contains "namespace"
+//   npm test -- --only=namespace  just the files whose path contains "namespace" (a,b: either)
 //   npm test -- --unit            tier 1 only (pure functions, no fs, no git)
 //   npm test -- --verbose         spec reporter, every test name
 //   npm test -- --name=overlap    node's --test-name-pattern, for one assertion
@@ -32,6 +32,7 @@ import {
   mkdirSync,
   statSync,
   copyFileSync,
+  mkdtempSync,
 } from "node:fs"
 import { resolve, dirname, join } from "node:path"
 import { tmpdir } from "node:os"
@@ -79,7 +80,7 @@ for (const tier of tiers) {
   for (const name of readdirSync(dir).sort()) {
     if (!name.endsWith(".test.ts")) continue
     const rel = join("test", tier, name)
-    if (only && !rel.includes(only)) continue
+    if (only && !only.split(",").some(o => rel.includes(o))) continue
     files.push(rel)
   }
 }
@@ -201,8 +202,26 @@ if (namePattern) nodeArgs.push(`--test-name-pattern=${namePattern}`)
 if (!flag("serial"))
   nodeArgs.push("--test-concurrency=" + Math.max(2, Math.min(8, (await import("node:os")).cpus().length - 1)))
 
+// ⚠ ONE TEMPORARY HOME PER RUN (cr-dt-012): the engine reads a user env file under the home
+// (~/.config/dreamteamer/env), so a test that ran under the real home could read the operator's values or
+// write his file. Every test child gets HOME, USERPROFILE and APPDATA set to a fresh folder, exported as
+// DT_TEST_HOME, and the temp folder moves under it too, so a test that makes its own HOME with
+// mkdtemp(os.tmpdir()) makes it under DT_TEST_HOME. Removed after the run.
+const testHome = mkdtempSync(join(tmpdir(), "dt-test-home-"))
+mkdirSync(join(testHome, "tmp"))
+const childEnv = {
+  ...process.env,
+  HOME: testHome,
+  USERPROFILE: testHome,
+  APPDATA: join(testHome, "AppData", "Roaming"),
+  DT_TEST_HOME: testHome,
+  TMPDIR: join(testHome, "tmp"),
+  TEMP: join(testHome, "tmp"),
+  TMP: join(testHome, "tmp"),
+}
 const started = Date.now()
-const res = spawnSync(process.execPath, [...nodeArgs, ...files], { cwd: ROOT, stdio: "inherit" })
+const res = spawnSync(process.execPath, [...nodeArgs, ...files], { cwd: ROOT, stdio: "inherit", env: childEnv })
+rmSync(testHome, { recursive: true, force: true })
 if (res.status === 0 && stampFile && workingTreeKey() === treeKey) {
   // Re-keyed AFTER the run: an edit made while the suite ran means it did not test this tree.
   mkdirSync(stampDir, { recursive: true })

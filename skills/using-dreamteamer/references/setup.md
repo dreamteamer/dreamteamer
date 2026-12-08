@@ -77,8 +77,10 @@ refuses before writing anything, naming why.
 
 ## 3. act — inputs and consent, one approval at a time
 
-A unit's inputs come from the conversation and are passed as flags; the engine fills the rest from
-the environment and the declared default, and only a terminal with nobody else typing is asked:
+A unit's inputs come from the conversation and are passed as flags — except a secret (a token, a
+password, a key file: an input declared `secret`, or a key ending `_TOKEN`, `_SECRET`, `_PASSWORD`…),
+which never goes on a command line; the engine fills the rest from the environment and the declared
+default, and only a terminal with nobody else typing is asked:
 
 ```bash
 dt install <package> --input <id>=<value>        # or, after install:
@@ -94,8 +96,15 @@ dt setup <unit> --skip                            # declined for now, recorded i
   is not a yes to the next. Never change global git, SSH or security settings unless that exact change
   was asked for.
 - **Sign-in and consent (OAuth, a login, an account choice) are the owner's to perform** —
-  `dt setup <unit> --authorize` opens the browser and waits; hand it over. Secrets stay in `.env` or
-  the store the unit names — never in a reply, a record or git.
+  `dt setup <unit> --authorize` opens the browser and waits; hand it over.
+- **A secret is the person's to type.** They set it with `dt env set <KEY>` in a terminal — a hidden
+  prompt, nothing drawn — or on Modules › <module> › Environment in the app; a password manager can pipe
+  it with `dt env set <KEY> --stdin`. Never `--input` for a secret (`dt setup` refuses it with exit 2,
+  but only after it has reached the command line and the shell history), and never ask for it in the
+  conversation: hand the command over. `dt env` lists every key each module needs, its state and the
+  file it is read from (this workspace's `.env`, or the user file `~/.config/dreamteamer/env` that
+  every workspace reads), never a value. Secrets stay in those files or the store the unit names —
+  never in a reply, a record or git.
 - **A missing required input** is exit 3 with the ids named (`--input <id>=…` fills it); a pending
   effect or sign-in is exit 0 with the next command printed — not an error. `dt setup` refuses a
   mistyped `--input`, two values for one shared key, or a `secret-path` whose file is missing or not
@@ -113,6 +122,33 @@ in step 1). A `ready` line with no `verified` date means local facts only; say s
 changed on disk (`git status`) and what was committed (every engine commit is scoped and says what it
 holds — nothing else was committed).
 
+## setup items — one requirement, one record
+
+A module lists what it needs from the machine as `env` records: a key (`env-var`), a
+folder or file a key names (`path`), an executable (`tool`), bytes fetched or built (`cache`), an
+operating-system grant to one program (`permission`). Each folds into its unit's `dt status` line and
+is its own `dt doctor` row. `dt list env` shows each with its `state` on THIS machine — computed by
+that read, never stored, so a clone reads its own machine — and the `modules` that need it:
+
+| state | means |
+|---|---|
+| **ready** · **configured** · **unverified** · **missing** · **blocked** | as for a unit (step 1), for this one requirement |
+| **no-evidence** | its unit reports no check of the name the item gives — never read it as ready |
+| **declared** | nothing checks it here; say so, never call it done |
+| **not-needed-here** | its `os` or `arch` excludes this machine |
+
+- `/setup:run env/<id>` — or `dt next env/<id>` — runs what the item's `next` says:
+  `dt setup <unit> --item <id> [--input <KEY>=<value>]`. Only that item and the items of its
+  unit it depends on run, each with its own consent; the unit's other steps are listed, not offered. A
+  dependency in another unit is printed with its state and its own command; set it up first.
+- A `cache` item prints its download facts — source, size, licence, revision or checksum — above the
+  consent prompt: read them to the person before their yes.
+- **A `permission` item is the owner's act.** `dt setup` prints the engine's instruction (which
+  program, which grant, nothing broader) and runs nothing for it, under any flag. Hand the instruction
+  over as printed; never grant it, and never propose the grant for a terminal, an editor, node or an
+  agent instead of the program named.
+- `/setup:doctor` and `/setup:status` are `dt doctor` and `dt status` for the whole machine.
+
 ## writing a unit (module authors)
 
 A module declares `setup: [{ id, version: 1, inputs, inspect, plan, apply? }]` in its extension
@@ -122,3 +158,13 @@ and a preview. An action carrying `env: { KEY: value }` is the engine's to perfo
 file the engine writes for a unit; `apply` performs every other previewed action and refuses a stale
 preview. A verify action writes a dated receipt the next inspect reads. The engine
 never learns the module's name; `dt status` and `dt doctor` render whatever the unit reports.
+
+A package with no code ships its requirements as items alone: `env-items/<id>.item.yaml`, compiled to
+`env/<id>`. A key's id is the key itself in capitals (`FILES_FOLDER`), anything else a lowercase slug
+(`ffmpeg`), with no module prefix: two modules that need one thing declare one id, and compile builds
+one record listing both in `modules`. The engine probes an item's key, path or tool itself; `check:`
+names the unit check that is its evidence instead, and `action:` the unit action that sets it up (`dt
+get collections/env` lists every field). A package with no unit gets one under its short name; beside
+several units an item names its `unit:`. Compile refuses an item that breaks a rule,
+naming it — a permission names no action, grants only to a program the package's own cache builds,
+and never to a terminal, shell, editor, interpreter or agent.

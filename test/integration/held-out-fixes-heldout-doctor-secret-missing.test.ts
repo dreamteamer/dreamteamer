@@ -63,16 +63,19 @@ describe("held-out: dt doctor refuses a secret-path whose file is missing", () =
     const gone = path.join(ws.root, "nowhere", "tok")
     const env = { PROBE_TOKEN_PATH: gone }
     const cap = doctorProbe(ws.root, env)
-    const row = refusedRow(cap.checks, /: no such file/)
+    const row = refusedRow(cap.checks, /names no file/)
     assert.ok(row, `no refused row in ${JSON.stringify(cap.checks)}`)
     assert.equal(row.state, "warn")
     assert.match(String(row.fix), /^dt setup probe --input token=/)
     const text = run(ws.root, ["doctor"], env)
     assert.equal(text.code, 0, text.stderr)
-    assert.match(text.stdout, / {2}⚠ token file {2}.*tok: no such file — fix: dt setup probe --input token=/)
+    assert.match(
+      text.stdout,
+      / {2}⚠ token file {2}PROBE_TOKEN_PATH names no file — dt env set PROBE_TOKEN_PATH — fix: dt setup probe --input token=/
+    )
     const s = statusProbe(ws.root, env)
     assert.equal(
-      refusedRow(s.checks, /: no such file/)?.detail,
+      refusedRow(s.checks, /names no file/)?.detail,
       row.detail,
       "status and doctor name the same problem in the same words"
     )

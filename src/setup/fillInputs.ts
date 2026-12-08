@@ -14,6 +14,10 @@ const flagText = (f: InputFlag): string => `--input ${f.unit ? `${f.unit}.` : ""
  * that does not exist or is not owner-only — nothing has run yet. `lenient` (install, where npm has
  * already written) keeps going: the unknown flag is listed in `ignored`, the bad value in `problems`
  * with the input left unfilled, so the install still commits and the line says what is still needed.
+ * A secret (`secret` names its keys, ENV D8) is never given `--input`: strict, the flag is a usage error
+ * before anything is read; lenient, a problem on the unit's line. In a terminal it is asked for with the
+ * muted prompt. `layered` names, per unit, the inputs the layered env already satisfies: the value is
+ * read there, so a setup run never copies it into the workspace .env (ENV D16, cr-dt-012 h7).
  */
 export async function fillInputs(
   units: SetupUnit[],
@@ -25,6 +29,7 @@ export async function fillInputs(
     prompt = null,
     home = os.homedir(),
     lenient = false,
+    secret = new Set<string>(),
   }: {
     flags?: InputFlag[]
     env?: Record<string, string | undefined>
@@ -33,14 +38,19 @@ export async function fillInputs(
     prompt?: SetupIO["prompt"] | null
     home?: string
     lenient?: boolean
+    /** the env keys whose value is a secret */
+    secret?: Set<string>
   } = {}
 ): Promise<{
   inputs: Map<string, SetupInputs>
   missing: { unit: string; id: string }[]
   ignored: string[]
   problems: InputProblem[]
+  /** per unit: the env keys whose value the layered reader (`env`) gave, with the value filled — no flag, prompt or default */
+  layered: Map<string, Map<string, unknown>>
 }> {
   const inputs = new Map<string, SetupInputs>(units.map(u => [u.id, {}]))
+  const layered = new Map<string, Map<string, unknown>>(units.map(u => [u.id, new Map()]))
   const missing: { unit: string; id: string }[] = [],
     ignored: string[] = [],
     problems: InputProblem[] = []
@@ -49,6 +59,8 @@ export async function fillInputs(
     if (problem) problems.push(problem)
     else ignored.push(text)
   }
+  const isRequiredLater = (i: SetupInput): boolean =>
+    !!i.required || units.some(u => u.inputs.some(j => j.env && j.env === i.env && j.required))
   // a bare --input id= is unambiguous when every unit declaring that id names the same env key
   const byId = new Map<string, { unit: string; env: string | null }[]>()
   for (const u of units)
@@ -60,6 +72,25 @@ export async function fillInputs(
   const live: InputFlag[] = []
   for (const f of flags) {
     const owners = byId.get(f.id) ?? []
+    // a secret on a command line sits in shell history and process lists: refused before anything is read
+    const secretOf = units
+      .flatMap(u =>
+        u.inputs
+          .filter(i => i.env && secret.has(i.env) && (f.unit ? f.unit === u.id : true) && i.id === f.id)
+          .map(i => ({ u, i }))
+      )
+      .at(0)
+    if (secretOf) {
+      const why = `${flagText(f)}…: ${secretOf.i.env} is a secret — a secret is never given --input; set it with dt env set ${secretOf.i.env} in a terminal, or on the module page`
+      refuse(why, {
+        unit: secretOf.u.id,
+        id: secretOf.i.id,
+        reason: why,
+        required: isRequiredLater(secretOf.i),
+        env: secretOf.i.env,
+      })
+      continue
+    }
     if (f.unit && !units.some(u => u.id === f.unit && u.inputs.some(i => i.id === f.id))) {
       refuse(`${flagText(f)} names no input of ${f.unit}`)
       continue
@@ -117,16 +148,20 @@ export async function fillInputs(
     for (const i of u.inputs) {
       if (i.env && conflicted.has(i.env)) continue
       let value: unknown
+      let fromLayers = false
       const given = live.filter(f => valueOf(u, i, f)).map(f => f.value)
       if (i.kind === "rows") {
         if (given.length) value = given
       } else if (given.length) value = given.at(-1)
       else if (i.env && envValues.has(i.env)) value = envValues.get(i.env)
-      else if (i.env && env[i.env] !== undefined && String(env[i.env]).trim() !== "") value = String(env[i.env])
-      else if (i.default !== undefined) value = i.default
+      else if (i.env && env[i.env] !== undefined && String(env[i.env]).trim() !== "") {
+        value = String(env[i.env])
+        fromLayers = true
+      } else if (i.default !== undefined) value = i.default
       else if (i.env && envDefaults.has(i.env)) value = envDefaults.get(i.env)
       if (value === undefined && tty && !noInput && prompt) {
-        const answer = await prompt(i, i.default)
+        const muted = !!i.env && secret.has(i.env)
+        const answer = muted ? await prompt(i, undefined, { muted: true }) : await prompt(i, i.default)
         if (answer !== undefined && answer !== null && String(answer).trim() !== "")
           value = i.kind === "rows" ? [String(answer)] : String(answer)
       }
@@ -138,9 +173,9 @@ export async function fillInputs(
       if (i.kind === "secret-path") {
         // a flag's bad value is the caller's to fix (usage, strict); one the environment or a default holds
         // is reported on the unit's line and left unfilled, whoever runs
-        const problem = secretPathProblem(value as string)
+        const problem = secretPathProblem(i.env ?? i.id, value as string)
         if (problem && given.length) {
-          refuse(`--input ${i.id}=${problem}`, {
+          refuse(`--input ${i.id}=…: ${problem}`, {
             unit: u.id,
             id: i.id,
             reason: problem,
@@ -155,7 +190,8 @@ export async function fillInputs(
         }
       }
       inputs.get(u.id)[i.id] = value
+      if (fromLayers) layered.get(u.id).set(i.env, value)
     }
   }
-  return { inputs, missing, ignored, problems }
+  return { inputs, missing, ignored, problems, layered }
 }

@@ -881,10 +881,11 @@ describe("dt doctor renders the engine and every extension as one board", () => 
       caps.map(c => [c.name, c.verdict]),
       [
         ["engine", "READY"],
+        ["env", "READY"],
         ["doctor-kit", "DEGRADED"],
       ]
     )
-    assert.deepEqual(caps[1].checks[1], {
+    assert.deepEqual(caps[2].checks[1], {
       label: "token",
       state: "warn",
       detail: "not set",

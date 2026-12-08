@@ -1,5 +1,6 @@
 import type { SetupInput, SetupInputKind, SetupUnit } from "../../types.ts"
 import { ENV_KEY } from "../../setup/consts.ts"
+import { manifestNames } from "../../setup/lib/manifestKeys.ts"
 import { INPUT_KINDS, SETUP_VERSION } from "./consts.ts"
 
 /** A unit or input as a module wrote it — untrusted until each key is checked below. */
@@ -24,12 +25,12 @@ const kindOf = (v: unknown): string =>
 export function validateSetup(
   name: string,
   value: unknown,
-  { env = [], vars = [] }: { env?: string[]; vars?: string[] } = {}
+  { env = [], vars = [] }: { env?: unknown[]; vars?: unknown[] } = {}
 ): { units: SetupUnit[]; errors: string[] } {
   if (value === undefined || value === null) return { units: [], errors: [] }
   if (!Array.isArray(value))
     return { units: [], errors: [`extension ${name}: setup must be a list of units (got ${kindOf(value)})`] }
-  const declared = new Set([...(env ?? []), ...(vars ?? [])])
+  const declared = new Set([...manifestNames(env), ...manifestNames(vars)])
   const errors: string[] = []
   const units: SetupUnit[] = []
   const seen = new Set<string>()

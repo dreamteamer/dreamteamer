@@ -1,0 +1,4 @@
+name: Five key
+description: The synthetic service key the five unit reads
+kind: env-var
+secret: true

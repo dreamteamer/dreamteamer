@@ -1,9 +1,14 @@
-import type { SetupAction, SetupCheck, SetupInput, SetupUnit } from "../types.ts"
+import type { SetupAction, SetupCheck, SetupContext, SetupInput, SetupUnit } from "../types.ts"
+import type { Evaluation, Item } from "./items/types.ts"
 
 /** A unit as the driver runs it: the validated unit, its package's folder and the env keys the package declares. */
 export interface DrivenUnit extends SetupUnit {
   dir?: string
   declared: Set<string>
+  /** the setup items merged into it (src/setup/items/assemble.ts) */
+  items?: Item[]
+  /** each item's computed fields on this machine, from one inspect */
+  itemStates?: (ctx: SetupContext) => { item: Item; ev: Evaluation }[]
 }
 
 /** One `--input` flag: `unit` is null for the unscoped `id=value` form. */
@@ -49,11 +54,22 @@ export interface UnitResult extends Folded, Omit<UnitRun, "checks"> {
   module: string
   checks?: SetupCheck[]
   problems?: InputProblem[]
+  /** `--item`: a named item that waits on an item of another unit */
+  waits?: ItemWait[]
+}
+
+/** A named item held back by a dependency in another unit: its state there and the command that sets it up. */
+export interface ItemWait {
+  item: string
+  dep: string
+  state: string
+  run: string
 }
 
 /** The terminal's prompt and y/n — or a caller's stand-in for them. */
 export interface SetupIO {
-  prompt: (input: SetupInput, def: unknown) => Promise<unknown>
+  /** muted (a secret): nothing typed is drawn, and Ctrl-C or an empty answer returns null; plain: no hint */
+  prompt: (input: SetupInput, def: unknown, opts?: { muted?: boolean; plain?: boolean }) => Promise<unknown>
   ask: (action: SetupAction | PendingAction, kinds: string[]) => Promise<boolean>
 }
 

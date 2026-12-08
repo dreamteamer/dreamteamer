@@ -247,8 +247,19 @@ workspace verbs:
               network and machine ask y/n in a terminal or run under [--allow <kind>]…; an account
               step (sign-in, consent) runs only under [--authorize], in a terminal. [--verify] runs
               the unit's live check and writes its receipt. [--skip] records the skip in
-              package.json (dt setup <unit> clears it). [--json] the result as data.
+              package.json (dt setup <unit> clears it). [--item <name>]… only those setup items
+              and their same-unit dependencies; a permission item is the owner's act, printed, never
+              run. [--json] the result as data.
               Exit 0 done (pending and blocked steps printed) · 1 a unit's apply failed · 2 usage · 3 a required input missing
+  env         [<module>] every env key each installed module needs: required or optional, its state,
+              and the layer it is read from — the shell, this workspace's .env, the user file
+              (~/.config/dreamteamer/env) or an item's default. Never a value. [--json] the rows.
+              set KEY[=VALUE] · add KEY [ROW] (a rows key) · unset KEY · move KEY… --to user|workspace:
+              the one writer. The file: [--user] or [--workspace], else scope: workspace, else the file
+              holding the key, else the user file. A secret is never on the command line: typed at a
+              hidden prompt in a terminal, or piped with [--stdin]. [--help] this block.
+              The values only — requirements: dt list env (what each module needs, one record per key).
+              Exit 0 · 1 refused by a rule · 2 usage · 3 a person must type it
   status      workspace status: compiled runtime freshness, per-module channel/ref, staleness
   run         <module> [<script> [<arg>…]]   run a script a module declares (dreamteamer.scripts) by
               NAME, never by its path inside the package: on this node, at the workspace root, every

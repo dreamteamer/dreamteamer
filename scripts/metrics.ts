@@ -119,6 +119,7 @@ const now = {
     agents: countIn("agents", ".agent.md"),
     "ui-views": countIn("ui-views", ".ui-view.yaml"),
     commands: countIn("commands", ".command.md"),
+    "command-bindings": countIn("command-bindings", ".command-binding.yaml"),
   },
   prose: { "skill-lines": skillProse, "system-lines": entryProse },
 }
@@ -211,6 +212,8 @@ if (UPDATE) {
       "surface.collections": now.surface.collections,
       "surface.skills": now.surface.skills,
       "surface.agents": now.surface.agents,
+      "surface.commands": now.surface.commands,
+      "surface.command-bindings": now.surface["command-bindings"],
       "prose.skill-lines": head(now.prose["skill-lines"]),
     },
   }

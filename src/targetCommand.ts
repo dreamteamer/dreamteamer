@@ -41,6 +41,9 @@ export async function targetCommand(ws: Workspace, collection: string, verb: str
   const store = new Store(ws)
   const { flags, pos } = parseArgs(args)
   refuseUnknownFlags(store, collection, verb, flags)
+  // the verbs that show a setup item's state on this machine install its reader; no other launch loads it
+  if (collection === "env" || (collection === "commands" && verb === "for"))
+    (await import("./setup/items/snapshot.ts")).withComputed(store, ws)
 
   // system verbs: source writes, never the runtime
   // These MUST come before the generic records handler: their collections are system-stored, so the

@@ -185,12 +185,17 @@ export function uiViewSourceFile(ws: Workspace, id: string): { file: string; shi
  * a kind an extension contributes (`proofs`) gets `rm · rename · set` without this file naming it:
  * `storage.suffix` + the format's extension, one file per id.
  */
-export function entityShape(ws: Workspace, kind: string): { suffix: string; folder: boolean } {
-  if (ENTITY_SHAPE[kind]) return ENTITY_SHAPE[kind]
+export function entityShape(ws: Workspace, kind: string): { suffix: string; folder: boolean; dir: string } {
+  if (ENTITY_SHAPE[kind]) return { ...ENTITY_SHAPE[kind], dir: kind }
   const d = loadDescriptors(ws.root).get(kind)
   const storage = storageOf(d)
   if (!isRuntime(d) || !storage.suffix) throw new Error(`"${kind}" is not an entity kind this workspace compiles`)
-  return { suffix: `.${storage.suffix}${EXT[storage.format] ?? ".md"}`, folder: storage.shape === "folder" }
+  // the runtime folder is the storage path, which a kind may name apart from itself (`env` in `env-items`)
+  return {
+    suffix: `.${storage.suffix}${EXT[storage.format] ?? ".md"}`,
+    folder: storage.shape === "folder",
+    dir: storage.path ?? kind,
+  }
 }
 
 /**

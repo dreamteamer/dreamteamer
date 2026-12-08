@@ -17,8 +17,16 @@ import { fileURLToPath } from "node:url"
 // The scan stops where `dt run <module> <script>` hands its arguments to the script: those are the
 // script's, and a `-w` among them is its own flag, never this CLI's workspace.
 const GLOBAL_FLAG = /^(--workspace|-w|--vault)(=|$)/
+//
+// After `dt env set|add|unset|move`, a bare `--workspace` is that verb's own flag — write to this
+// workspace's .env rather than the user file (cr-dt-012) — and never this CLI's: `-w <path>`,
+// `--workspace=<path>` and a `--workspace <path>` before the verb still name the workspace.
 const scanEnd = passThroughAt(process.argv)
-const flagAt = process.argv.findIndex((a, i) => i >= 2 && i < scanEnd && GLOBAL_FLAG.test(a))
+const envWriteAt = envWriteVerbAt(process.argv)
+const flagAt = process.argv.findIndex(
+  (a, i) =>
+    i >= 2 && i < scanEnd && GLOBAL_FLAG.test(a) && !(envWriteAt !== -1 && i > envWriteAt && a === "--workspace")
+)
 if (flagAt !== -1) {
   const [flagWord, inline] = process.argv[flagAt].split(/=(.*)/s)
   const flag = flagWord === "--vault" ? "--vault" : "--workspace"
@@ -59,6 +67,14 @@ function passThroughAt(argv) {
   let i = 2
   while (i < argv.length && GLOBAL_FLAG.test(argv[i])) i += argv[i].includes("=") ? 1 : 2
   return argv[i] === "run" ? i + 3 : argv.length
+}
+
+/** Where `dt env`'s verb sits when a write follows it (`set`, `add`, `unset`, `move`), else -1.
+ *  @param {string[]} argv @returns {number} */
+function envWriteVerbAt(argv) {
+  let i = 2
+  while (i < argv.length && GLOBAL_FLAG.test(argv[i])) i += argv[i].includes("=") ? 1 : 2
+  return argv[i] === "env" && ["set", "add", "unset", "move"].includes(argv[i + 1] ?? "") ? i : -1
 }
 
 /** The process-wide registry the `--workspace` pin lives in (a symbol-keyed global, never the environment). */

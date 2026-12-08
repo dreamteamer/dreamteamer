@@ -334,6 +334,18 @@ export interface DistinctValues {
   skipped?: "body" | "object"
 }
 
+/** An object entry of `dreamteamer.env` / `dreamteamer.vars` (cr-dt-012): a key with what a person and the writer need to know. */
+export interface EnvEntry {
+  name: string
+  description?: string
+  example?: string
+  /** where `dt env set` writes it with no flag: the user file (default) or this workspace's `.env` */
+  scope?: "user" | "workspace"
+  /** its value is never printed, never on a command line */
+  secret?: boolean
+  input?: "string" | "path" | "rows" | "secret-path"
+}
+
 /** The `dreamteamer` block of a workspace's or a module's package.json — the keys the engine reads (MANIFEST_KEYS) */
 export interface DreamteamerBlock {
   title?: string
@@ -341,8 +353,8 @@ export interface DreamteamerBlock {
   workspace_module?: string
   data_path?: string
   namespaces?: string[]
-  vars?: string[]
-  env?: string[]
+  vars?: (string | EnvEntry)[]
+  env?: (string | EnvEntry)[]
   auto_commit?: boolean
   harnesses?: string[]
   disable?: string[]
@@ -428,6 +440,10 @@ export interface DoctorRow {
   state: "ok" | "warn" | "bad"
   detail?: string
   fix?: string
+  /** an env row's layer: shell, workspace, user or default (cr-dt-012), never its value */
+  source?: "shell" | "workspace" | "user" | "default" | null
+  /** the lower files the key is also in */
+  hides?: ("workspace" | "user")[]
 }
 
 export interface ExtensionContext {
@@ -486,6 +502,8 @@ export interface SetupCheck {
   fix?: string
   /** a verify action's receipt: when it was last proved */
   evidence?: { at?: string; [k: string]: unknown }
+  /** the row of an optional setup item with no default: missing, it reads missing and its unit's line skips it */
+  optional?: boolean
 }
 
 interface SetupEffect {
@@ -505,6 +523,8 @@ export interface SetupAction {
   state?: string
   reason?: string
   env?: Record<string, unknown>
+  /** what a download fetches (source, size, revision or checksum, licence), from the setup item naming the action */
+  download?: Record<string, unknown>
 }
 
 export interface SetupPlan {

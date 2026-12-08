@@ -1,6 +1,5 @@
 import path from "node:path"
-import fs from "node:fs"
-import { parseEnvValues } from "../workspace/parseEnvValues.ts"
+import { flatEnv } from "../workspace/layeredEnv.ts"
 import { RUNTIME_DIR } from "../runtime/consts.ts"
 import type { Workspace } from "../types.ts"
 import type { InputProblem } from "./types.ts"
@@ -28,11 +27,7 @@ export const skippedUnits = (ws: Workspace): string[] => ws.pkg?.dreamteamer?.se
 
 export const receiptDir = (ws: Workspace, unitId: string): string => path.join(ws.root, RUNTIME_DIR, "setup", unitId)
 
-/** The environment a unit sees: the process's, with the workspace `.env` filling what it lacks. */
+/** The environment a unit sees: the layers, flattened — the shell, then the workspace `.env`, then the user file (cr-dt-012). */
 export function unitEnv(ws: Workspace, processEnv: NodeJS.ProcessEnv = process.env): Record<string, string> {
-  const file = path.join(ws.root, ".env")
-  // a leading byte-order mark would hide the first key from the reader (`^KEY=`) and let a key inside
-  // another key's quoted value read as an assignment (held-out he1) — skipped here, the workspace side
-  const dotenv = fs.existsSync(file) ? parseEnvValues(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : new Map()
-  return { ...Object.fromEntries(dotenv), ...processEnv }
+  return flatEnv(ws, processEnv)
 }

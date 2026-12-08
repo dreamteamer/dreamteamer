@@ -66,12 +66,14 @@ describe("held-out: dt doctor expands a ~/ secret-path before judging it", () =>
       const tok = tokenFile(path.join(home, ".secrets", "tok"), 0o644)
       const env = { PROBE_TOKEN_PATH: "~/.secrets/tok" }
       const cap = doctorProbe(ws.root, env)
-      const row = refusedRow(cap.checks, /readable by other users — chmod 600/)
+      const row = refusedRow(cap.checks, /names a file others can read — chmod 600/)
       assert.ok(row, `no refused row in ${JSON.stringify(cap.checks)}`)
       assert.equal(row.state, "warn")
-      assert.match(String(row.detail), /\.secrets[\\/]tok/)
+      // the key is named, never the file's path (cr-dt-012 line 3)
+      assert.match(String(row.detail), /^PROBE_TOKEN_PATH /)
+      assert.doesNotMatch(String(row.detail), /\.secrets/)
       assert.ok(
-        !cap.checks.some(c => /no such file/.test(String(c.detail))),
+        !cap.checks.some(c => /names no file/.test(String(c.detail))),
         "the ~ was expanded, so the file was found: " + JSON.stringify(cap.checks)
       )
       assert.ok(
@@ -81,7 +83,7 @@ describe("held-out: dt doctor expands a ~/ secret-path before judging it", () =>
       fs.chmodSync(tok, 0o600)
       const ok = doctorProbe(ws.root, env)
       assert.ok(
-        !ok.checks.some(c => /readable by other users|no such file|not a file/.test(String(c.detail))),
+        !ok.checks.some(c => /names a file others can read|names no file|not a file/.test(String(c.detail))),
         JSON.stringify(ok.checks)
       )
       assert.ok(

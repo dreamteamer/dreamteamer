@@ -53,7 +53,7 @@ describe("dt status — the setup section", () => {
     fs.chmodSync(loose, 0o644)
     const refused = run(ws.root, ["status", "--json"], { PROBE_TOKEN_PATH: loose })
     const probeLine = JSON.parse(refused.stdout).setup.find(l => l.unit === "probe")
-    assert.match(probeLine.checks.find(c => c.id === "probe.token").detail, /readable by other users — chmod 600/)
+    assert.match(probeLine.checks.find(c => c.id === "probe.token").detail, /names a file others can read — chmod 600/)
     assert.match(
       probeLine.checks.find(c => c.id === "probe.token" && c.title === "token file" && /unset/.test(c.detail))
         ? "unit saw unset"
@@ -228,19 +228,19 @@ describe("dt doctor — a refused secret-path is refused as status refuses it (r
         bad.every(k => k.state !== "ok"),
         `no token-file row reads ok: ${JSON.stringify(bad)}`
       )
-      const refusal = bad.find(k => /readable by other users — chmod 600/.test(k.detail))
+      const refusal = bad.find(k => /names a file others can read — chmod 600/.test(k.detail))
       assert.ok(refusal, `a row names the refusal: ${JSON.stringify(bad)}`)
       assert.equal(refusal.state, "warn")
       assert.equal(refusal.fix, "dt setup probe --input token=<path>")
       assert.match(
         run(ws.root, ["doctor"], { PROBE_TOKEN_PATH: loose }).stdout,
-        /⚠ token file {2}.*readable by other users — chmod 600/
+        /⚠ token file {2}.*names a file others can read — chmod 600/
       )
       // the same verdict status gives
       const st = JSON.parse(run(ws.root, ["status", "--json"], { PROBE_TOKEN_PATH: loose }).stdout).setup.find(
         l => l.unit === "probe"
       )
-      assert.ok(st.checks.some(c => /readable by other users/.test(c.detail ?? "")))
+      assert.ok(st.checks.some(c => /names a file others can read/.test(c.detail ?? "")))
       // owner-only: the row is ok and nothing is refused
       fs.chmodSync(loose, 0o600)
       const good = rows({ PROBE_TOKEN_PATH: loose })
@@ -248,7 +248,7 @@ describe("dt doctor — a refused secret-path is refused as status refuses it (r
         good.some(k => k.state === "ok"),
         JSON.stringify(good)
       )
-      assert.ok(!good.some(k => /readable by other users/.test(k.detail ?? "")))
+      assert.ok(!good.some(k => /names a file others can read/.test(k.detail ?? "")))
     }
   )
 })

@@ -6,11 +6,14 @@ import { fillInputs } from "../setup/fillInputs.ts"
 import { fold } from "../setup/fold.ts"
 import { parseAllow } from "../setup/parseAllow.ts"
 import { parseInputFlags } from "../setup/parseInputFlags.ts"
+import { itemScope, type ItemScope } from "../setup/items/itemScope.ts"
 import { runUnit } from "../setup/runUnit.ts"
-import { SetupUsage, droppedKeys, skippedUnits, unitEnv } from "../setup/setup.ts"
+import { SetupUsage, droppedKeys, receiptDir, skippedUnits, unitEnv } from "../setup/setup.ts"
 import { EXIT } from "../lib/consts.ts"
 import { ttyIO } from "../setup/ttyIO.ts"
+import { secretNames } from "../setup/lib/secretKeys.ts"
 import type { InputFlag, UnitResult } from "../setup/types.ts"
+import { unitEnvFor } from "../setup/unitEnvFor.ts"
 import { units } from "../setup/units.ts"
 import * as api from "../api.ts"
 import { openWorkspace } from "../openWorkspace.ts"
@@ -45,13 +48,22 @@ function setSkipped(ws: Workspace, unitId: string, on: boolean): void {
 }
 
 /**
- * `dt setup [<unit>] [--input k=v]… [--allow <kind>]… [--authorize] [--verify] [--skip] [--no-input] [--json]`
+ * `dt setup [<unit>] [--item <name>]… [--input k=v]… [--allow <kind>]… [--authorize] [--verify] [--skip] [--no-input] [--json]`
  * Exit: 0 done (pending and blocked steps printed), 1 a unit's apply failed (its blocked line names it — never a crash; D57), 2 usage, 3 a required input missing.
  */
-export async function setupCommand(argv: string[]): Promise<number> {
+export async function setupCommand(
+  args: string[],
+  { io = null }: { io?: ReturnType<typeof ttyIO> | null } = {}
+): Promise<number> {
+  // `--item=<name>` is `--item <name>`, as parseArgs reads every flag: never a scope silently dropped
+  const argv = args.flatMap(a => {
+    const m = /^(--(?:item|input|allow))=(.*)$/s.exec(a)
+    return m ? [m[1], m[2]] : [a]
+  })
   const ws = await openWorkspace()
   const processEnv = process.env
-  const tty = !!(process.stdin.isTTY && process.stdout.isTTY)
+  // a terminal handed in (a test's fake one) is a terminal
+  const tty = !!io || !!(process.stdin.isTTY && process.stdout.isTTY)
   const log = console.log
   const env = unitEnv(ws, processEnv)
   const json = argv.includes("--json")
@@ -72,7 +84,9 @@ export async function setupCommand(argv: string[]): Promise<number> {
     }
     throw e
   }
-  const target = argv.find((a, i) => !a.startsWith("--") && argv[i - 1] !== "--input" && argv[i - 1] !== "--allow")
+  const valued = ["--input", "--allow", "--item"]
+  const target = argv.find((a, i) => !a.startsWith("--") && !valued.includes(argv[i - 1]))
+  const itemNames = argv.flatMap((a, i) => (a === "--item" && argv[i + 1] ? [argv[i + 1]] : []))
   const all = units(ws)
   const chosen = target ? all.filter(u => u.id === target) : all
   if (target && !chosen.length) {
@@ -84,6 +98,10 @@ export async function setupCommand(argv: string[]): Promise<number> {
       "— no installed module declares setup — `dt status` lists what is installed, `dt install <package>` adds a module"
     )
     return EXIT.done
+  }
+  if (itemNames.length && !target) {
+    console.error("✖ --item takes one unit: dt setup <unit> --item <name>")
+    return EXIT.usage
   }
   if (flags.authorize && !target) {
     console.error("✖ --authorize takes one unit: dt setup <unit> --authorize")
@@ -107,14 +125,34 @@ export async function setupCommand(argv: string[]): Promise<number> {
     log(`✔ ${target}: no longer skipped`)
   }
   const skipped = new Set(skippedUnits(ws))
-  const run = chosen.filter(u => !skipped.has(u.id))
-  const term = tty && !noInput ? ttyIO() : null
+  // --item: only the named items' actions run; the keys of the unit's other items are never asked for
+  let scope: ItemScope | null = null
+  try {
+    scope = itemNames.length
+      ? itemScope(chosen[0], itemNames, all, u => ({
+          root: ws.root,
+          ws,
+          dt: null,
+          env: unitEnvFor(u, env).env,
+          tty: false,
+          receiptDir: receiptDir(ws, u.id),
+        }))
+      : null
+  } catch (e) {
+    if (!(e instanceof SetupUsage)) throw e
+    console.error(`✖ ${e.message}`)
+    return EXIT.usage
+  }
+  const run = chosen
+    .filter(u => !skipped.has(u.id))
+    .map(u => (scope ? { ...u, inputs: (u.inputs ?? []).filter(i => !scope.outside.has(i.env)) } : u))
+  const term = tty && !noInput ? (io ?? ttyIO()) : null
   const prompt = term?.prompt ?? null
   const ask = term?.ask ?? null
   let code: number = EXIT.done
   const results: UnitResult[] = []
   try {
-    const filled = await fillInputs(run, { flags: inputFlags, env, tty, noInput, prompt })
+    const filled = await fillInputs(run, { flags: inputFlags, env, tty, noInput, prompt, secret: secretNames(ws) })
     const written = new Map<string, { unit: string; value: unknown }>() // the keys this run's env actions wrote, by unit — one run never lets two units disagree on a key
     for (const u of run) {
       const r = await runUnit(ws, u, {
@@ -128,6 +166,9 @@ export async function setupCommand(argv: string[]): Promise<number> {
         api,
         drop: droppedKeys(filled.problems, u.id),
         written,
+        only: scope?.only,
+        held: scope?.held,
+        layered: filled.layered.get(u.id),
       })
       const problems = filled.problems.filter(m => m.unit === u.id)
       const missing = [
@@ -150,6 +191,7 @@ export async function setupCommand(argv: string[]): Promise<number> {
         failed: r.failed,
         problems,
         needs: [...new Set([...missing, ...r.needs])],
+        ...(scope?.waits.length ? { waits: scope.waits } : {}),
       })
       if (missing.length) code = Math.max(code, EXIT.needsInput)
       else if (r.failed.length && code === EXIT.done) code = EXIT.failed // D57: an apply that failed is a failure, never a 0
@@ -172,7 +214,7 @@ export async function setupCommand(argv: string[]): Promise<number> {
     }
     throw e
   } finally {
-    term?.close()
+    if (term !== io) term?.close() // a terminal handed in is closed by whoever handed it in
   }
   if (json) {
     log(JSON.stringify({ workspace: { root: ws.root, name: ws.pkg?.name ?? null }, units: results }, null, 2))
@@ -187,6 +229,8 @@ export async function setupCommand(argv: string[]): Promise<number> {
     for (const f of r.failed) log(`    ✖ ${f.id} — ${f.message}`)
     for (const p of r.problems ?? []) log(`    ✖ ${p.id} — ${p.reason}`)
     for (const p of r.pending) log(`    … ${p.id} (${p.why})${p.reason ? ` — ${p.reason}` : ""}`)
+    for (const w of r.waits ?? [])
+      log(`    ⧗ ${w.item} waits on ${w.dep}, ${w.state} there — /setup:run ${w.dep} (${w.run})`)
     if (r.needs.length) log(`    needs input: ${r.needs.join(", ")} — --input ${r.needs[0]}=<value>`)
     if (
       !flags.authorize &&

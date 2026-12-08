@@ -12,7 +12,7 @@ export function refuseHandAuthored(ws: Workspace, store: Store, kind: string, id
   const root = moduleId
     ? moduleRecord(store, moduleId).fields.path
     : path.join("modules", ws.pkg.dreamteamer?.workspace_module ?? "default")
-  const where = path.join(root, kind, `${id || "<id>"}${shape.suffix}`)
+  const where = path.join(root, shape.dir, `${id || "<id>"}${shape.suffix}`)
   const one = kind.replace(/s$/, "")
   throw new Error(
     `${/^[aeiou]/.test(one) ? "an" : "a"} ${one} is hand-authored — its whole value is what you write in it, and a scaffold would produce a file whose only content is that a verb made it.\n  write ${where}, then run \`dreamteamer compile\`.\n  edit an existing one with: dreamteamer set ${kind}/<id> <key>=<value>`

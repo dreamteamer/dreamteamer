@@ -330,6 +330,7 @@ export async function initCommand(
           noInput,
           prompt: term?.prompt ?? null,
           lenient: true,
+          secret: (await import("../setup/lib/secretKeys.ts")).secretNames(ws),
         })
         for (const text of filled.ignored) log(`⚠ ${text} — ignored`)
         const allow = parseAllow(argv)
@@ -343,6 +344,7 @@ export async function initCommand(
             processEnv,
             drop: droppedKeys(filled.problems, u.id),
             written,
+            layered: filled.layered.get(u.id),
           })
           const problems = filled.problems.filter(m => m.unit === u.id)
           const miss = [
