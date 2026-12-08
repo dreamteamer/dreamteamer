@@ -22,6 +22,14 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.56.2 — the workspace's overlays apply after every package's
+
+**A change your workspace makes to something it installed now wins.** When an installed package and your workspace module both refine the same collection (`overlay: true`) or the same ui-view, compile used to apply the overlays in discovery order: your own modules first, then the packages, so a package's overlay overrode yours. A list's sort or columns set with `dt set collections/<name> display.list.…`, or saved from the app, then reported success and changed nothing. Overlays now apply packages first, then your other inline modules, then the workspace module last, for collections and ui-views alike.
+
+Run `dt compile`. A collection your workspace module refines that another package also refines may now compile differently: your values take the place of the package's where both set the same key. If you relied on the package's value winning, remove that key from your own overlay.
+
+---
+
 ## 0.56.1 — a long-lived store walks each placed folder tree once per read
 
 **Faster reads in anything that holds one store open, such as the app and the extension.** A collection whose records live under another collection's folders (`storage.under`) had its freshness checked by walking that whole folder tree on every id listing, so a page that listed many collections walked the same trees hundreds of thousands of times. A read batch (`store.sharedWalks(fn)`) now walks each tree once and reuses it while `fn` runs; it covers every store in the process, and only for the synchronous part of `fn`. Every write clears it, so a write inside the batch is seen at once. Outside a batch nothing changes, and a write from another process is seen by the next batch. The CLI reads once per run and was already fast.

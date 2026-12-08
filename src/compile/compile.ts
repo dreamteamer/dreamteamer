@@ -36,6 +36,7 @@ import { discoverModules } from "../workspace/discoverModules.ts"
 import { excludedFromKind } from "../extensions/extensions.ts"
 import { BEGIN, END, INSTRUCTIONS_BEGIN, INSTRUCTIONS_END, LISTING_BEGIN, LISTING_END } from "./consts.ts"
 import { overlayView } from "./lib/overlayView.ts"
+import { overlayOrder } from "./lib/mergeOverlays.ts"
 import { renderContributions } from "./lib/renderContributions.ts"
 import { repoRootOf } from "../lib/git/repoRootOf.ts"
 import { runHarnessAdapters } from "./lib/runHarnessAdapters.ts"
@@ -929,7 +930,13 @@ export function compile(ws: Workspace): 0 {
       .map(s => ({ s, at: rel(s.root) }))
       .filter(({ at }) => !at || file.startsWith(`${at}/`))
       .sort((a, b) => b.at.length - a.at.length)[0]?.s
-  for (const o of viewOverlays) {
+  /** The workspace module's name: `workspace_module`'s folder under modules/, else the workspace package itself. */
+  const wsModuleNameOf = (): string | undefined =>
+    config.workspace_module
+      ? sources.find(s => rel(s.root) === path.posix.join("modules", config.workspace_module))?.name
+      : pkg.name
+  // the workspace's own view overlays apply last, as its collection overlays do (lib/mergeOverlays.ts#overlayOrder)
+  for (const o of overlayOrder(viewOverlays, channelOf, wsModuleNameOf())) {
     const e = entries.get(o.runtimePath)
     const id = path.posix.basename(o.runtimePath).replace(/\.ui-view\.yaml$/, "")
     if (!e)

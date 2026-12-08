@@ -37,3 +37,22 @@ export function mergeOverlays(base: AuthoredDescriptor, overlays: Partial<Author
   delete out.overlay
   return out
 }
+
+/**
+ * THE ORDER OVERLAYS APPLY IN, later winning: a package's first, then the workspace's own modules, the workspace
+ * module last. A workspace that refines a collection or a view it installed must have the final word over every
+ * package that refines it too: a list's sort saved from the app into the workspace module lost to an installed
+ * module's overlay of the same collection, because overlays applied in discovery order (inline modules before
+ * packages), and the save said "saved" while nothing changed. Stable within a rank.
+ */
+export function overlayOrder<T extends { moduleName: string }>(
+  overlays: readonly T[],
+  channelOf: ReadonlyMap<string, string>,
+  wsModuleName: string | undefined
+): T[] {
+  const rank = (o: T) => (o.moduleName === wsModuleName ? 2 : channelOf.get(o.moduleName) === "inline" ? 1 : 0)
+  return overlays
+    .map((o, i) => ({ o, i }))
+    .sort((a, b) => rank(a.o) - rank(b.o) || a.i - b.i)
+    .map(x => x.o)
+}

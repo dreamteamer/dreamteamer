@@ -14,7 +14,7 @@ import { toJsonSchema } from "./toJsonSchema.ts"
 import type { AuthoredDescriptor, Descriptor } from "../../types.ts"
 import { isV2 } from "../isV2.ts"
 import { mergeMixins } from "./mergeMixins.ts"
-import { mergeOverlays } from "./mergeOverlays.ts"
+import { mergeOverlays, overlayOrder } from "./mergeOverlays.ts"
 import { nameErrors } from "./nameErrors.ts"
 import { shapeErrors } from "./shapeErrors.ts"
 import type { CompiledCollection, DescriptorSource } from "../types.ts"
@@ -211,7 +211,12 @@ export function compileCollections(ctx: CollectionsContext): {
   >() // name -> { authored, group, base, overlays, mixinSrcs }
   for (const [name, group] of groups) {
     const bases = group.filter(g => g.doc.overlay !== true)
-    const overlays = group.filter(g => g.doc.overlay === true)
+    // the workspace's own overlays apply last, so it has the final word over a package's (mergeOverlays.ts)
+    const overlays = overlayOrder(
+      group.filter(g => g.doc.overlay === true),
+      channelOf,
+      wsModuleName
+    )
     const where = group.map(g => g.src.path).join(", ")
     // An overlay of a collection its module declares as a PEER applies while that collection is
     // installed and is inert while it is not. Its sources are still sources: they are recorded so
