@@ -22,6 +22,29 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.57.0 — what a module needs from the machine, as records; env values in layers; `dt env`
+
+**A module declares what it needs from the machine as records of a new system collection, `env`.** One record per variable (its id is the key: `env/FILES_FOLDER`), folder, tool, download or operating-system grant. The engine works out each one's state on this machine and stores none of it: `dt list env` and `dt get env/<id>` show it, `dt doctor` has a row per record, and three commands, run setup, doctor and status, are bound to the collection. Setup units, `dt setup`, `dt status` and `dt doctor` keep working as before; a module moves onto records one requirement at a time.
+
+**Env values are read in layers, highest first: the shell, the workspace's `.env`, then a user env file.** The user file is `~/.config/dreamteamer/env` (`%APPDATA%\dreamteamer\env` on Windows); every workspace and worktree on the machine reads it below its own `.env`. A key whose value is empty or blank is absent in its layer, and the next layer answers. Every reader in the engine reads through these layers: setup, status, doctor, install and update, `compile` and `dt resolve`. Two consequences for an existing workspace:
+- A value in the user file now reaches `compile`, `dt resolve` and `dt setup` in every workspace that does not set the key itself.
+- A key exported in your shell now wins in `compile` and `dt resolve`, which read `.env` alone before. If a shell export and `.env` disagree, the shell wins; unset the export, or move the value with `dt env move`.
+
+**`dt env` lists and writes env values, and never prints one.** `dt env [<module>]` lists every key each installed module needs, whether it is required, its state and the layer it comes from. `dt env set KEY[=VALUE]`, `add`, `unset` and `move KEY… --to user|workspace` write; `set` defaults to the user file unless the key is declared `scope: workspace` or a file already holds it. `dt setup` keeps writing the workspace's `.env`, and never copies a value a lower layer already holds into it.
+
+**A secret is never on a command line or in output.** A key declared `secret: true`, or named `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `*_API_KEY` or `*_PRIVATE_KEY` (`secret: false` overrides the name), is typed at a hidden prompt or piped with `dt env set KEY --stdin`. If you do any of these, change them:
+- `dt setup <unit> --input <secret>=<value>` now exits 2 and names `dt env set <KEY>`.
+- `dt resolve` and a `storage.path` that names a secret key refuse to render it; a script that rendered a token through `dt resolve` must read it from its own environment instead.
+- Setup and doctor details name the key and the fix, never the value or the path (`GOOGLE_CLIENT_SECRET_PATH names a file others can read — chmod 600 the file it names`).
+
+**`env` is a reserved collection name.** If a module of yours declares a collection named `env`, `dt compile` now refuses it as a name collision. Rename yours (`dt rename collections/env <new-name>`); do not add `overlay: true` as the message suggests, because that merges your collection into the engine's.
+
+**For module authors:** an entry of `dreamteamer.env` or `dreamteamer.vars` may be an object (`{ name, description, example, scope, secret, input }`) as well as a string; a package may ship its records in an `env-items` folder; the API exports `layeredEnv`, `envStatus`, `setEnv`, `unsetEnv` and `readEnvLayer`. Compile warnings about a key now read `not set (dt env set K)` in place of `missing from .env`. A module that reads env through these exports needs `"engine": ">=0.57.0"`; the first-party modules released with this engine declare it.
+
+Run `dt compile`, then `dt env` to see where each value comes from.
+
+---
+
 ## 0.56.2 — the workspace's overlays apply after every package's
 
 **A change your workspace makes to something it installed now wins.** When an installed package and your workspace module both refine the same collection (`overlay: true`) or the same ui-view, compile used to apply the overlays in discovery order: your own modules first, then the packages, so a package's overlay overrode yours. A list's sort or columns set with `dt set collections/<name> display.list.…`, or saved from the app, then reported success and changed nothing. Overlays now apply packages first, then your other inline modules, then the workspace module last, for collections and ui-views alike.
