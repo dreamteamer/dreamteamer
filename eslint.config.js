@@ -10,7 +10,7 @@ import globals from "globals"
 import tseslint from "typescript-eslint"
 
 export default defineConfig(
-  { ignores: ["dist/", ".build/", "node_modules/", "test/.tmp/", "test/.perf/"] },
+  { ignores: ["dist/", ".build/", "node_modules/", ".worktrees/", "test/.tmp/", "test/.perf/"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   { languageOptions: { ecmaVersion: "latest", sourceType: "module", globals: { ...globals.node } } },

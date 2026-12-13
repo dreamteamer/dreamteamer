@@ -22,3 +22,5 @@ test/.perf/
 dist/
 # acceptance evidence (node test/acceptance/run.mjs without --out)
 test/acceptance/out/
+# linked git worktrees of this repo (one per change, removed after it lands)
+.worktrees/
