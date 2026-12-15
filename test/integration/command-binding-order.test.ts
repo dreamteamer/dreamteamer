@@ -80,6 +80,53 @@ describe("a command-binding's order", () => {
     assert.deepEqual(listed(w.root), ["memos-a", "memos-b", "memos-all"])
   })
 
+  test("zero and a negative number are orders like any other", () => {
+    const w = memos({
+      "memos-last": { scope: "record", order: 1 },
+      "memos-first": { scope: "collection", order: -5 },
+      "memos-second": { scope: "record", order: 0 },
+    })
+    assert.deepEqual(listed(w.root), ["memos-first", "memos-second", "memos-last"])
+  })
+
+  test("dt set writes the order as a number, clears it with an empty value, and refuses a word", () => {
+    const w = memos({ "memos-analyze": { scope: "record" }, "memos-transcribe": { scope: "record" } })
+    const file = path.join(
+      w.root,
+      "modules",
+      WS_MODULE,
+      "command-bindings",
+      "memos-transcribe--memos.command-binding.yaml"
+    )
+    assert.deepEqual(listed(w.root), ["memos-analyze", "memos-transcribe"])
+
+    const set = dt(w.root, "set", "command-bindings/memos-transcribe--memos", "order=10")
+    assert.equal(set.code, 0, `${set.stdout}${set.stderr}`)
+    assert.match(fs.readFileSync(file, "utf8"), /^order: 10$/m, "a number, not the string the command line carried")
+    assert.equal(dt(w.root, "check").code, 0)
+    assert.deepEqual(listed(w.root), ["memos-transcribe", "memos-analyze"])
+
+    const word = dt(w.root, "set", "command-bindings/memos-transcribe--memos", "order=first")
+    assert.notEqual(word.code, 0)
+    assert.match(`${word.stdout}${word.stderr}`, /"order" of command-bindings takes a number — got "first"/)
+    assert.match(fs.readFileSync(file, "utf8"), /^order: 10$/m, "a refused value writes nothing")
+
+    assert.equal(dt(w.root, "set", "command-bindings/memos-transcribe--memos", "order=").code, 0)
+    assert.doesNotMatch(fs.readFileSync(file, "utf8"), /^order:/m)
+    assert.deepEqual(listed(w.root), ["memos-analyze", "memos-transcribe"])
+  })
+
+  test("an order that is not a finite number is refused at compile", () => {
+    for (const bad of [".inf", ".nan"]) {
+      const w = memos({ "memos-sync": { scope: "collection" } }, false)
+      const file = path.join(w.root, "modules", WS_MODULE, "command-bindings", "memos-sync--memos.command-binding.yaml")
+      fs.appendFileSync(file, `order: ${bad}\n`)
+      const res = dt(w.root, "compile")
+      assert.notEqual(res.code, 0, bad)
+      assert.match(`${res.stdout}${res.stderr}`, /`order` is a number/, bad)
+    }
+  })
+
   test("an order that is not a number is refused at compile, naming the file and the key", () => {
     const w = memos({ "memos-sync": { scope: "collection", order: "first" } }, false)
     const res = dt(w.root, "compile")

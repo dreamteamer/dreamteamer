@@ -123,7 +123,9 @@ The keys are closed: `command`, `collection`, `scope`, `available_when`, `done_w
 `description`, `order`. `order` is a number that places the command among those bound to the same
 collection, lowest first — give the steps of a chain 1, 2, 3 and they list in the order they are
 taken; a binding with none follows the ordered ones, record commands before collection commands,
-each by name. What a binding buys: `dt next <collection>[/<id>] [--ids a,b] [--json]` answers
+each by name. Leave gaps (10, 20, 30): the numbers are compared across every module that binds a
+command to the collection, so a later step, or another module's, fits between two without
+renumbering. `dt set command-bindings/<id> order=20` writes it and `order=` clears it. What a binding buys: `dt next <collection>[/<id>] [--ids a,b] [--json]` answers
 "what can I do with this record right now"; a surface draws the same answer as buttons; and the
 listing in every agent file names the collection among those with bound commands — so a session
 knows to ask `dt next` there, and the gate you write is evaluated per record rather than read by eye.
