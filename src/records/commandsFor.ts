@@ -25,6 +25,7 @@ export function commandsFor(
   const commands = new Map()
   for (const { id, fields } of store.readAll("commands")) commands.set(`commands/${id}`, fields)
   const rows: CommandRow[] = []
+  const orderOf = new Map<string, number>()
   for (const { id: bindingId, fields: b } of store.readAll("command-bindings")) {
     if (b.collection !== `collections/${collection}`) continue
     const cmd = commands.get(b.command)
@@ -38,6 +39,7 @@ export function commandsFor(
       "argument-hint": (cmd["argument-hint"] ?? null) as string | null,
       scope: (b.scope ?? "record") as string,
     }
+    if (typeof b.order === "number") orderOf.set(row.binding, b.order)
     if (row.scope === "collection") {
       rows.push({ ...row, invocation: `${slash(cmd.name)} ${collection}` })
       continue
@@ -61,7 +63,17 @@ export function commandsFor(
       invocation: eligible.length ? `${slash(cmd.name)} ${eligible.map(id => `${collection}/${id}`).join(" ")}` : null,
     })
   }
-  // record commands first (the headline on a record page), then collection commands; name-sorted within
-  rows.sort((a, b) => (a.scope === b.scope ? a.name.localeCompare(b.name) : a.scope === "collection" ? 1 : -1))
+  // A binding's `order` places it, lowest first: the steps of a chain read in the order they are taken, whatever
+  // their names or scopes. The bindings with no order follow, as before: record commands first (the headline on a
+  // record page), then collection commands; name-sorted within.
+  const byRule = (a: CommandRow, b: CommandRow) =>
+    a.scope === b.scope ? a.name.localeCompare(b.name) : a.scope === "collection" ? 1 : -1
+  rows.sort((a, b) => {
+    const [x, y] = [orderOf.get(a.binding), orderOf.get(b.binding)]
+    if (x === undefined && y === undefined) return byRule(a, b)
+    if (x === undefined) return 1
+    if (y === undefined) return -1
+    return x - y || byRule(a, b)
+  })
   return { collection, ids, commands: rows }
 }

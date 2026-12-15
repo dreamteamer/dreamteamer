@@ -31,6 +31,9 @@ fields:
   description:
     type: string
     description: What applying this command to this collection does, in one line.
+  order:
+    type: number
+    description: Where this command stands among the commands bound to the same collection, lowest first, so the steps of a chain read in the order they are taken. A binding with none follows the ordered ones — record commands, then collection commands, each by name.
 display:
   nav:
     icon: bolt
