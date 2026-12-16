@@ -38,6 +38,18 @@ export function setEntityFrontmatter(
     throw new Error(
       `"${unknown}" is not a settable key of ${kind} — declared: ${Object.keys(props).filter(settable).join(", ")}. \`dreamteamer check\` rejects anything else, so this is refused before it is committed.`
     )
+  // A VALUE TYPED ON A COMMAND LINE IS A STRING, and a number field compiles only as a number: `dt set
+  // command-bindings/<id> order=20` wrote `order: '20'`, which compile then refused, so the verb could never set
+  // the key at all. A record write is spared this by the validator's coercion; a system record is written here, so
+  // the descriptor's type is read here too.
+  for (const [k, v] of Object.entries(changes)) {
+    const type = props[k].type
+    if (typeof v !== "string" || v === "" || (type !== "number" && type !== "integer")) continue
+    const n = Number(v)
+    if (v.trim() === "" || !Number.isFinite(n) || (type === "integer" && !Number.isInteger(n)))
+      throw new Error(`"${k}" of ${kind} takes ${type === "integer" ? "a whole number" : "a number"} — got "${v}"`)
+    changes[k] = n
+  }
   const target = shape.folder ? path.join(dir, "SKILL.md") : file
   // A YAML source (a binding, a template) is a whole document; a markdown one has frontmatter and
   // prose. `writeSource` round-trips both — the difference is only which text it is handed.

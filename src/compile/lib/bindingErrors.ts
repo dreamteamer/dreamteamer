@@ -7,7 +7,7 @@ import type { ViewCheck } from "./types.ts"
 import { has, isMap } from "../views.ts"
 
 /** The keys a command-binding carries. */
-const BINDING_KEYS = ["command", "collection", "scope", "available_when", "done_when", "description"]
+const BINDING_KEYS = ["command", "collection", "scope", "available_when", "done_when", "description", "order"]
 
 const BINDING_SCOPES = ["record", "collection"]
 
@@ -30,6 +30,8 @@ export function bindingErrors(
       errors.push(`${file}: unknown key \`${k}\` — a command-binding's keys are ${BINDING_KEYS.join(" · ")}`)
   if (b.scope !== undefined && !BINDING_SCOPES.includes(b.scope as string))
     errors.push(`${file}: \`scope\` is ${BINDING_SCOPES.join(" · ")}`)
+  if (b.order !== undefined && (typeof b.order !== "number" || !Number.isFinite(b.order)))
+    errors.push(`${file}: \`order\` is a number — where this command stands among the collection's, lowest first`)
   for (const key of ["available_when", "done_when"]) {
     if (b[key] === undefined) continue
     if (!isMap(b[key])) {

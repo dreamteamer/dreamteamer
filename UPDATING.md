@@ -22,6 +22,30 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.58.0 — the commands bound to a collection list in an order you give
+
+**A command-binding takes `order`, a number.** The commands bound to one collection list lowest first, in `dt next` and on every surface that draws them, whatever their names and whether they act on one record or on the collection. Give the steps of a chain 10, 20, 30 and they read in the order they are taken:
+
+```yaml
+# modules/<module>/command-bindings/transcribe--memos.command-binding.yaml
+command: commands/transcribe
+collection: collections/memos
+order: 20
+```
+
+- A binding with no `order` follows the ordered ones, in the order every binding had before: record commands, then collection commands, each by name. A workspace that sets none lists exactly as it did.
+- Two bindings with the same `order` fall back to that same rule between them.
+- It is the same word and the same reading as a ui-view's `display.nav.order`: a number, lowest first, and none means last.
+- `dt compile` refuses an `order` that is not a number, naming the file.
+
+- `dt set command-bindings/<id> order=20` writes the number, and `order=` clears it. The numbers are compared across every module that binds a command to the collection, so leave gaps.
+
+**`dt set` writes a number field of a system record as a number.** A value typed on a command line is a string, and `dt set` wrote it as one, which compile then refused for a field declared `number` or `integer`. It now writes the number the string spells and refuses a value that is not one, before anything is written.
+
+**Nothing to do** unless you want an order. A binding that carries `order` does not compile on an engine older than 0.58.0, which refuses the key by name. So upgrade first, then write the key: pin 0.58.0 in a workspace before one of its own bindings carries `order`, and a module that ships one needs `dreamteamer.engine: ">=0.58.0"`.
+
+---
+
 ## 0.57.0 — what a module needs from the machine, as records; env values in layers; `dt env`
 
 **A module declares what it needs from the machine as records of a new system collection, `env`.** One record per variable (its id is the key: `env/FILES_FOLDER`), folder, tool, download or operating-system grant. The engine works out each one's state on this machine and stores none of it: `dt list env` and `dt get env/<id>` show it, `dt doctor` has a row per record, and three commands, run setup, doctor and status, are bound to the collection. Setup units, `dt setup`, `dt status` and `dt doctor` keep working as before; a module moves onto records one requirement at a time.
