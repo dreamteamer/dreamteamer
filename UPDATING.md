@@ -22,6 +22,15 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.58.1 — a collection command copies as the bare command
+
+**The invocation of a `scope: collection` command no longer ends with the collection's name**, when the command is bound to that collection alone. `dt next memos` and every surface that offers the command to copy now give `/memos-sync`, where they gave `/memos-sync memos`. The name was passed to the command as its argument, which a command with an argument of its own (a date range, a file) read as that argument.
+
+- A command bound to several collections keeps the name (`/sync memos`, `/sync letters`): there it is the only thing that says where to write.
+- A record command is unchanged: it names its records (`/transcribe memos/<id>`).
+
+**Nothing to do.** A collection command of yours that read the collection's name from its arguments while bound to one collection alone should name that collection in its own text.
+
 ## 0.58.0 — the commands bound to a collection list in an order you give
 
 **A command-binding takes `order`, a number.** The commands bound to one collection list lowest first, in `dt next` and on every surface that draws them, whatever their names and whether they act on one record or on the collection. Give the steps of a chain 10, 20, 30 and they read in the order they are taken:
