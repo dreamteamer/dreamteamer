@@ -6,8 +6,9 @@ import type { CommandRow } from "../types.ts"
 
 /**
  * every command bound to `collection`, evaluated over `ids` (possibly empty).
- * scope=collection bindings need no record — always runnable, invocation carries the
- * collection name (so a command bound to several collections knows where to write).
+ * scope=collection bindings need no record — always runnable. The invocation is the bare command
+ * when the command is bound to this collection alone, and carries the collection name only when it
+ * is bound to several (so that command knows where to write).
  * scope=record bindings get a per-id state:
  *   done            done_when passes (the command's post-condition already holds)
  *   available       available_when passes (or there is none) and done_when doesn't
@@ -24,6 +25,13 @@ export function commandsFor(
   const resolve = recordResolver(store)
   const commands = new Map()
   for (const { id, fields } of store.readAll("commands")) commands.set(`commands/${id}`, fields)
+  // the collections each command is bound to, in either scope: one name says nothing, several need saying
+  const boundTo = new Map<string, Set<string>>()
+  for (const { fields: b } of store.readAll("command-bindings")) {
+    const key = b.command as string
+    if (!boundTo.has(key)) boundTo.set(key, new Set())
+    boundTo.get(key)!.add(b.collection as string)
+  }
   const rows: CommandRow[] = []
   const orderOf = new Map<string, number>()
   for (const { id: bindingId, fields: b } of store.readAll("command-bindings")) {
@@ -41,7 +49,8 @@ export function commandsFor(
     }
     if (typeof b.order === "number") orderOf.set(row.binding, b.order)
     if (row.scope === "collection") {
-      rows.push({ ...row, invocation: `${slash(cmd.name)} ${collection}` })
+      const several = (boundTo.get(row.command)?.size ?? 0) > 1
+      rows.push({ ...row, invocation: several ? `${slash(cmd.name)} ${collection}` : slash(cmd.name) })
       continue
     }
     const states: CommandRow["states"] = {}

@@ -134,3 +134,47 @@ describe("a command-binding's order", () => {
     assert.match(`${res.stdout}${res.stderr}`, /memos-sync--memos\.command-binding\.yaml: `order` is a number/)
   })
 })
+
+// A collection command's invocation is what a person copies and runs. The collection's name is in it only when
+// the command could not otherwise know where to write: when it is bound to more than one collection.
+describe("a collection command's invocation", () => {
+  const invocations = (root: string, collection: string) =>
+    Object.fromEntries(
+      JSON.parse(dt(root, "next", collection, "--json").stdout).commands.map(
+        (c: { name: string; invocation: string | null }) => [c.name, c.invocation]
+      )
+    )
+
+  test("is the bare command when the command is bound to that collection alone", () => {
+    const w = memos({ "memos-sync": { scope: "collection" }, "memos-transcribe": { scope: "record" } })
+    assert.equal(invocations(w.root, "memos")["memos-sync"], "/memos-sync")
+    assert.match(dt(w.root, "next", "memos").stdout, /memos-sync {2}\[collection\] {2}\/memos-sync\n/)
+  })
+
+  test("carries the collection name when the command is bound to several collections", () => {
+    const w = workspace({ compile: false, collections: { memos: simpleCollection(), letters: simpleCollection() } })
+    const mod = path.join(w.root, "modules", WS_MODULE)
+    fs.mkdirSync(path.join(mod, "commands"), { recursive: true })
+    fs.mkdirSync(path.join(mod, "command-bindings"), { recursive: true })
+    fs.writeFileSync(
+      path.join(mod, "commands", "sync.command.md"),
+      "---\nname: sync\ndescription: sync it.\n---\nDo it.\n"
+    )
+    for (const c of ["memos", "letters"])
+      fs.writeFileSync(
+        path.join(mod, "command-bindings", `sync--${c}.command-binding.yaml`),
+        dump({ command: "commands/sync", collection: `collections/${c}`, scope: "collection" })
+      )
+    assert.equal(dt(w.root, "compile").code, 0)
+    assert.equal(invocations(w.root, "memos").sync, "/sync memos")
+    assert.equal(invocations(w.root, "letters").sync, "/sync letters")
+  })
+
+  test("a record command still names its records, bound to one collection or not", () => {
+    const w = memos({ "memos-transcribe": { scope: "record" } })
+    assert.equal(dt(w.root, "add", "memos", "First").code, 0)
+    const id = JSON.parse(dt(w.root, "list", "memos", "--json").stdout)[0].id
+    const out = JSON.parse(dt(w.root, "next", `memos/${id}`, "--json").stdout)
+    assert.equal(out.commands[0].invocation, `/memos-transcribe memos/${id}`)
+  })
+})

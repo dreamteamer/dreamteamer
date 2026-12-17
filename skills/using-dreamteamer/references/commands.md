@@ -140,8 +140,9 @@ Each record gets one of three states, evaluated in this order:
 
 Done renders **completed** — a check mark, not a bare grey mystery button: the operator sees work
 that happened, and the button is not offered to run again. `scope: collection` bindings evaluate
-no record: always runnable, and the invocation carries the collection name — so a command bound to
-several collections knows where to write.
+no record: always runnable. The invocation is the bare command (`/memos-sync`) when the command is
+bound to that collection alone; it carries the collection name (`/sync memos`) only when the command
+is bound to several, so that it knows where to write.
 
 Compile holds the referential ground: a binding naming an unknown command or collection, an
 unknown filter operator, an unknown value token (anything but `$today` and `$now`) or a field the
