@@ -67,7 +67,8 @@ export interface AuthoredDescriptor {
   sensitive?: boolean
   storage?: {
     path?: string
-    format?: "md" | "yaml" | "json" | "binary"
+    /** `csv`: a row collection — a record is one row of a file its id names (`<file>/<row>`) */
+    format?: "md" | "yaml" | "json" | "binary" | "csv"
     shape?: "file" | "folder"
     entry?: string
     suffix?: string
@@ -127,7 +128,7 @@ export interface Descriptor extends AuthoredDescriptor {
 
 export interface Storage {
   path: string
-  format: "md" | "yaml" | "json" | "binary"
+  format: "md" | "yaml" | "json" | "binary" | "csv"
   shape: "file" | "folder"
   suffix: string
   repo: string
