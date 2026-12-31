@@ -68,7 +68,10 @@ export function narrowRows(store: Store, d: Descriptor, collection: string, flag
   const bf = bodyField(d)
   const rows = []
   const files = new Map()
-  for (const { id, fields, file } of store.readAll(collection, { computed: true })) {
+  // a row collection opens only the files a top-level `id` prefix can match; every row is still filtered
+  const prefix = (where as { id?: { _starts_with?: unknown } } | null)?.id?._starts_with
+  const within = typeof prefix === "string" ? prefix.slice(0, prefix.lastIndexOf("/") + 1) : ""
+  for (const { id, fields, file } of store.readAll(collection, { computed: true, within })) {
     // ONE walk, not one per record
     if (!filters.every(([k, v]) => String(fields[k] ?? "") === String(v))) continue
     if (where && !matchesFilter({ ...fields, id }, where, resolve)) continue

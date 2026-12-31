@@ -5,7 +5,7 @@ export function external(
   collection: string,
   id: string
 ): { label: string; from?: string; manifest: string } | null {
-  if (store.ids(collection).has(id)) return null
+  if (store.has(collection, id)) return null
   const v = store.vouched(collection, id)
   if (!v || v.seen) return null
   return { label: v.label, ...(v.from ? { from: v.from } : {}), manifest: v.manifest }

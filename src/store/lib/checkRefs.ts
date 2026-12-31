@@ -46,7 +46,7 @@ export function checkRefs(store: Store, d: Descriptor, fields: Fields): void {
       if (soft) continue
       // a collection whose env-pointed root cannot render here is unread, not empty — `check` passes it
       if (storageOf(store.descriptors.get(coll)).unavailable) continue
-      if (store.ids(coll).has(id)) continue
+      if (store.has(coll, id)) continue
       // an id no record here holds, vouched for by the workspace's exports manifest, is
       // external (cr-dt-004) — accepted, as `check` accepts it. The manifest is read only here,
       // on the way to a refusal, so a write naming a held id never pays for it.

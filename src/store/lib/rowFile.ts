@@ -1,0 +1,220 @@
+// The row file of a `storage.format: csv` collection, and every read and write of one. A row's id is
+// `<container>/<local id>`: the container names the file, as a folder is part of a file record's id,
+// so `2026-03/bread` is the row `bread` of `2026-03.<suffix>.csv` and one read needs one file, never
+// an index. Nothing is kept beside the files: a decoded file is held in memory only, dropped when its
+// stamp changes, and the files held are bounded by their size.
+import fs from "node:fs"
+import path from "node:path"
+import { walk } from "../../lib/walk.ts"
+import { assertSafeId } from "../../record/records.ts"
+import { columnsOf, decodeRows, encodeRows } from "../../record/rowsCsv.ts"
+import type { CsvRow } from "../../record/rowsCsv.ts"
+import { storageOf } from "../../record/storageOf.ts"
+import type { Descriptor, Fields } from "../../types.ts"
+import type { Undo } from "../types.ts"
+
+export const isRows = (d: Descriptor): boolean => storageOf(d).format === "csv"
+
+/** The local id: the last segment, which never holds a slash. */
+export const localOf = (id: string): string => id.slice(id.lastIndexOf("/") + 1)
+
+/**
+ * The container an id names: everything before its last slash. Refused when there is none, and when a
+ * segment starts with a dot, which the collection walk skips: such a file would hold rows a point read
+ * finds and `list` and `check` never see.
+ */
+export function containerOf(d: Descriptor, id: string): string {
+  assertSafeId(id)
+  const at = id.lastIndexOf("/")
+  if (at < 1)
+    throw new Error(
+      `${d.name}/${id}: a row's id is <file>/<row> — "${id}" names no file to keep it in (for example 2026-03/${id})`
+    )
+  const container = id.slice(0, at)
+  if (container.split("/").some(s => s.startsWith(".")))
+    throw new Error(`${d.name}/${id}: a row's file name may not start with a dot`)
+  return container
+}
+
+const fileName = (d: Descriptor, container: string): string => `${container}.${storageOf(d).suffix}.csv`
+
+/** The file a row lives in, inside the collection's folder `dir`. The id says so: nothing is read. */
+export const fileOfRow = (dir: string, d: Descriptor, id: string): string =>
+  path.join(dir, ...fileName(d, containerOf(d, id)).split("/"))
+
+/**
+ * Is `file` on disk, under the very name the id spells? On a file system that ignores letter case
+ * `Low/a` would otherwise read the row `a` of `low.<suffix>.csv`: two ids, one record.
+ */
+export function exactFile(d: Descriptor, file: string, id: string): boolean {
+  const rel = path.join(...fileName(d, containerOf(d, id)).split("/"))
+  return fs.existsSync(file) && fs.realpathSync.native(file).endsWith(path.sep + rel)
+}
+
+// The cache of decoded files, least recently used first. BOUNDED BY BYTES, not by a count of files:
+// resolving references jumps between months, and a four-file limit made 1,000 such reads decode a file
+// each (1.2 s against 36 ms, `test/perf/rows-bench.ts`).
+const cache = new Map<string, { stamp: string; size: number; rows: Map<string, Fields> }>()
+let limit = 32 * 1024 * 1024
+const stats = { opens: 0, bytes: 0, rowsDecoded: 0, cachedBytes: 0 }
+
+/** What this process has read of row files, and what it holds decoded. For tests and the bench. */
+export const rowStats = (): typeof stats => ({ ...stats })
+
+/** Bound the decoded files held, in bytes of file text. For tests and the bench. */
+export function setRowCacheLimit(bytes: number): void {
+  limit = bytes
+  for (const f of [...cache.keys()]) drop(f)
+}
+
+function drop(file: string): void {
+  stats.cachedBytes -= cache.get(file)?.size ?? 0
+  cache.delete(file)
+}
+
+function readText(file: string): string {
+  const text = fs.readFileSync(file, "utf8")
+  stats.opens++
+  stats.bytes += Buffer.byteLength(text)
+  return text
+}
+
+/**
+ * A file's rows by local id, decoded once per stamp. The inode is in the stamp because every write
+ * replaces the file by a rename, so another process's write is seen even within one mtime tick; the
+ * columns are in it because the same text reads differently under another descriptor.
+ */
+export function readRows(d: Descriptor, file: string): Map<string, Fields> {
+  const columns = columnsOf(d)
+  const s = fs.statSync(file)
+  const stamp = `${s.ino}:${s.size}:${s.mtimeMs}:${JSON.stringify(columns)}`
+  const hit = cache.get(file)
+  drop(file)
+  const entry = hit?.stamp === stamp ? hit : { stamp, size: s.size, rows: decode(file, columns) }
+  cache.set(file, entry) // most recently used last
+  stats.cachedBytes += entry.size
+  for (const f of cache.keys()) {
+    if (stats.cachedBytes <= limit || f === file) break
+    drop(f)
+  }
+  return entry.rows
+}
+
+function decode(file: string, columns: ReturnType<typeof columnsOf>): Map<string, Fields> {
+  const rows = decodeRows(readText(file), columns)
+  stats.rowsDecoded += rows.length
+  return new Map(rows.map(r => [r.id, r.fields]))
+}
+
+/** One row's fields, a copy. */
+export function readRow(d: Descriptor, file: string, id: string): Fields {
+  const row = exactFile(d, file, id) ? readRows(d, file).get(localOf(id)) : undefined
+  if (!row) throw new Error(`${d.name}/${id}: no such record`)
+  return structuredClone(row)
+}
+
+/** Is this row in its file? Uniqueness is per file: the same local id in two files is two records. */
+export const hasRow = (d: Descriptor, file: string, id: string): boolean =>
+  exactFile(d, file, id) && readRows(d, file).has(localOf(id))
+
+/** The 1-based line a row starts on, or 0. For a message, never for identity. */
+export function lineOf(d: Descriptor, file: string, id: string): number {
+  return decodeRows(readText(file), columnsOf(d)).find(r => r.id === localOf(id))?.line ?? 0
+}
+
+/**
+ * Every row of the collection's folder `dir`, each file read once and no id index built. `within` (a
+ * container prefix ending in `/`) skips the files no id that starts with it can be in; `seen` gets each
+ * file's mtime before it is read, for the id memo's key. The rows come IN THE ORDER A FOLDER OF FILES
+ * WOULD BE WALKED, not file by file: an unsorted `dt list` is part of what a storage format may not
+ * change, and the rows of `2026.<suffix>.csv` and `2026/03.<suffix>.csv` interleave in it.
+ */
+export function rowsOf(
+  dir: string,
+  d: Descriptor,
+  within?: string,
+  seen?: Map<string, number>
+): { id: string; file: string; fields: Fields }[] {
+  if (!fs.existsSync(dir)) return []
+  const tail = `.${storageOf(d).suffix}.csv`
+  const out = []
+  for (const file of walk(dir, seen)) {
+    const rel = path.relative(dir, file).split(path.sep).join("/")
+    const container = rel.slice(0, -tail.length)
+    if (!rel.endsWith(tail) || (within && !`${container}/`.startsWith(within))) continue
+    seen?.set(file, fs.statSync(file).mtimeMs)
+    for (const [local, fields] of readRows(d, file))
+      out.push({ id: `${container}/${local}`, file, fields: structuredClone(fields) })
+  }
+  const key = (id: string): string[] => id.split("/").map((s, i, all) => (i === all.length - 1 ? s + tail : s))
+  return out.sort((a, b) => walkOrder(key(a.id), key(b.id)))
+}
+
+/** Folder by folder, names sorted; a row's last segment compares as the file name it would be (`t1-b.` before `t1.`). */
+function walkOrder(A: string[], B: string[]): number {
+  for (let i = 0; i < Math.min(A.length, B.length); i++) if (A[i] !== B[i]) return A[i] < B[i] ? -1 : 1
+  return A.length - B.length
+}
+
+/**
+ * Replace a file in one rename. The temp name starts with a dot, which the collection walk skips
+ * before it stats anything: with the shared `<file>.tmp-<pid>` name, a second process listing the
+ * folder met the temp file between its readdir and its stat and died on ENOENT (four writers).
+ */
+function replaceFile(file: string, text: string): void {
+  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.tmp-${process.pid}`)
+  fs.writeFileSync(tmp, text)
+  fs.renameSync(tmp, file)
+  drop(file)
+}
+
+/** Read a file's rows from disk, never from the cache, map them, write it canonical; hand back the undo. */
+function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => CsvRow[]): Undo {
+  const columns = columnsOf(d)
+  const previous = fs.existsSync(file) ? readText(file) : null
+  const text = encodeRows(columns, fn(previous === null ? [] : decodeRows(previous, columns)))
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  replaceFile(file, text)
+  return () => {
+    if (previous !== null) return replaceFile(file, previous)
+    fs.rmSync(file, { force: true })
+    drop(file)
+  }
+}
+
+/**
+ * Put, replace or remove ONE row; call it inside the write lock. `expect` is the row the caller based
+ * its change on (`null`: no such row; `undefined`: no check). When the file says otherwise somebody
+ * else wrote the row in between, and nothing is written. Every other row is re-encoded from its
+ * decoded value, which for a canonical file is its own bytes. THE FILE STAYS when its last row goes,
+ * as its header: deleting it made any change to that file on another branch a modify/delete
+ * conflict, which git settles without ever calling the merge.
+ */
+export function writeRow(d: Descriptor, file: string, id: string, next: Fields | null, expect?: Fields | null): Undo {
+  const local = localOf(id)
+  return rewrite(d, file, rows => {
+    const had = rows.find(r => r.id === local)
+    if (expect !== undefined && JSON.stringify(had?.fields ?? null) !== JSON.stringify(expect))
+      throw new Error(
+        `${d.name}/${id} changed on disk since it was read — nothing was written. Read it again and retry.`
+      )
+    const rest = rows.filter(r => r.id !== local)
+    return next ? [...rest, { id: local, fields: next }] : rest
+  })
+}
+
+/** Replace or remove (`null`) several rows of ONE file in one write. A row the file lacks is not added. */
+export function writeRows(d: Descriptor, file: string, changes: Map<string, Fields | null>): Undo {
+  const byLocal = new Map([...changes].map(([id, f]) => [localOf(id), f]))
+  return rewriteRows(d, file, (fields, local) => (byLocal.has(local) ? (byLocal.get(local) as Fields | null) : fields))
+}
+
+/** Map every row of a file (`null` drops it) and write the file canonical, in one write. */
+export function rewriteRows(d: Descriptor, file: string, fn: (fields: Fields, localId: string) => Fields | null): Undo {
+  return rewrite(d, file, rows =>
+    rows.flatMap(r => {
+      const fields = fn(r.fields, r.id)
+      return fields ? [{ id: r.id, fields }] : []
+    })
+  )
+}

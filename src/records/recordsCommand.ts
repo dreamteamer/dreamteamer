@@ -170,7 +170,7 @@ export function recordsCommand(
       const changes = coerceArrays(d, pairs(pos.slice(1)))
       Object.assign(changes, coerceArrays(d, stripMeta(flags)))
       if (!Object.keys(changes).length) throw new Error("nothing to set — pass key=value pairs or --key value flags")
-      const where = store.ids(collection).has(id) ? store.locate(collection, id) : null // a missing id is store.set's to refuse
+      const where = store.has(collection, id) ? store.locate(collection, id) : null // a missing id is store.set's to refuse
       store.set(collection, id, changes)
       if (flags.json) emit(JSON.stringify({ id, ...(where ? whereKeys(where) : {}) }))
       else console.log(`✔ ${at}updated${landedIn(where)}`)
@@ -221,10 +221,10 @@ export function recordsCommand(
       const id = need(pos, 0, "id")
       if (flags["dry-run"])
         return dryRunPlan(`rm ${collection}/${id}`, {
-          records: store.ids(collection).has(id) ? 1 : 0,
+          records: store.has(collection, id) ? 1 : 0,
           refs: store.findInboundRefs(`${collection}/${id}`).length,
         })
-      const where = store.ids(collection).has(id) ? store.locate(collection, id) : null // a missing id is store.rm's to refuse
+      const where = store.has(collection, id) ? store.locate(collection, id) : null // a missing id is store.rm's to refuse
       const { inboundIgnored } = store.rm(collection, id, { force: !!flags.force })
       if (flags.json) emit(JSON.stringify({ id, removed: true, inboundIgnored }))
       else
