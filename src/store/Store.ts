@@ -45,7 +45,7 @@ import { qualifyBareRefs } from "./lib/qualifyBareRefs.ts"
 import { checkRefs } from "./lib/checkRefs.ts"
 import { add } from "./add.ts"
 import { addFile } from "./addFile.ts"
-import { set } from "./set.ts"
+import { set, setMany } from "./set.ts"
 import { pathAt } from "./lib/pathAt.ts"
 import { assertUnambiguous } from "./lib/assertUnambiguous.ts"
 import { rm } from "./rm.ts"
@@ -248,7 +248,7 @@ export class Store {
    */
   mirrorFileFor(collection: string, id: string, ownerRepo: string): string | null {
     const d = this.descriptor(collection)
-    const answering = this.ids(collection).get(id)
+    const answering = isRows(d) ? this.has(collection, id) && this.filePath(d, id) : this.ids(collection).get(id)
     if (!answering) return null
     if (this.repoOfFile(d, answering) === ownerRepo) return answering
     return null
@@ -659,6 +659,11 @@ export class Store {
     return set(this, collection, id, changes)
   }
 
+  /** `set` for many records at once; a row collection writes each of its files once. */
+  setMany(collection: string, changes: Map<string, Fields>): { written: number } {
+    return setMany(this, collection, changes)
+  }
+
   /**
    * Where a placed record's file was at `hash`, workspace-relative — or null when the commit holds no
    * file for that id (or the collection is conventional, where today's path IS the historical one).
@@ -721,7 +726,7 @@ export class Store {
     collection: string,
     oldId: string,
     newId: string
-  ): { id: string; rewrites: number; touched?: number; skipped?: number; ambiguous?: number } {
+  ): { id: string; rewrites: number; touched?: number; skipped?: number; ambiguous?: number; rows?: number } {
     return rename(this, collection, oldId, newId)
   }
 

@@ -10,6 +10,8 @@ import { serialize } from "../record/serialize.ts"
 import { storageOf } from "../record/storageOf.ts"
 import { normalizeTemporal } from "./lib/normalizeTemporal.ts"
 import type { Store } from "./Store.ts"
+import type { Undo } from "./types.ts"
+import { hasRow, isRows, refuseCaseClash, writeRow } from "./lib/rowFile.ts"
 
 export function add(
   store: Store,
@@ -38,9 +40,12 @@ export function add(
   // and refusing here would break every workspace whose values are not latin. What must not
   // happen is that nobody is told.
   let idFallback: { field: string; value: string; id: string } | null = null
+  const rows = isRows(d)
+  // a row collection's index reads every file: asked only by a `{{ seq }}` template that iterates it
+  const known = rows ? { [Symbol.iterator]: () => store.ids(collection).keys() } : store.ids(collection).keys()
   const id =
     explicitId ??
-    generateId(idsOf(d).from ?? "{{ name | slug }}", fields, store.ids(collection).keys(), {
+    generateId(idsOf(d).from ?? "{{ name | slug }}", fields, known, {
       onFallback: f => {
         idFallback = f
       },
@@ -55,8 +60,9 @@ export function add(
   // `check` would report, and refusing it here is what keeps the id unique across every root.
   const file = store.filePath(d, id, undefined, fields)
   store._assertContained(d, file)
-  if (fs.existsSync(file) || (placementOf(d) && store.ids(collection).has(id)))
-    throw new Error(`${collection}/${id} already exists — nothing was written.`)
+  const exists = (): boolean =>
+    rows ? hasRow(d, file, id) : fs.existsSync(file) || !!(placementOf(d) && store.ids(collection).has(id))
+  if (exists()) throw new Error(`${collection}/${id} already exists — nothing was written.`)
   return store.withWriteLock(() => {
     // captured before the invalidation and handed back, one entry richer, on the success path
     // below — see _indexAdd for why an add that throws it away is the expensive shape. A plain
@@ -67,8 +73,21 @@ export function add(
     const hit = store._idsCache.get(collection)
     const memo = hit && (placementOf(d) || hit.key === store._idsKey(d, hit.dirs)) ? hit : undefined
     store._idsCache.delete(collection)
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    atomicWrite(file, serialize(d, fields))
+    // a row's file is shared: asked again INSIDE the lock, where another process's row is on disk
+    let unrow: Undo | null = null
+    if (rows) {
+      refuseCaseClash(store.dir(d), d, id)
+      if (exists()) throw new Error(`${collection}/${id} already exists — nothing was written.`)
+      unrow = writeRow(d, file, id, fields, null)
+    } else {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      atomicWrite(file, serialize(d, fields))
+    }
+    const unwrite = (): void => {
+      if (unrow) return unrow()
+      fs.rmSync(file, { force: true })
+      store._pruneAround(d, file)
+    }
     // OWNER FIRST, then the mirrors, then undo the owner if they refuse. The order matters: the
     // mirror pass reads targets through `ids()`, and a relation whose target IS this collection
     // (a record linking to its own kind) has to be able to see the record it is attaching. The
@@ -78,8 +97,7 @@ export function add(
     try {
       mirrors = store.applyMirrorEdits(d, id, null, fields, file)
     } catch (e) {
-      fs.rmSync(file, { force: true })
-      store._pruneAround(d, file)
+      unwrite()
       // ⚠ AND THE MEMO, or the removal is only half done. applyMirrorEdits reads targets through
       // `ids()`, so a relation whose target is this same collection re-cached it WITH the record
       // just written — and the memo key (HEAD + the collection's TOP directory mtime) does not
@@ -96,8 +114,7 @@ export function add(
       `dreamteamer: ${collection} add ${id}`,
       () => {
         mirrors.undo()
-        fs.rmSync(file, { force: true })
-        store._pruneAround(d, file)
+        unwrite()
         store._idsCache.delete(collection) // same phantom as the catch above — see the note there
       },
       storageOf(d).repo

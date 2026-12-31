@@ -199,13 +199,13 @@ export function recordsCommand(
         // Idempotent: a record that already carries a key keeps it, so --init can be re-run after
         // adding records without disturbing an order the operator set by hand.
         let prev = rows.filter(r => r.key).pop()?.key ?? null
-        let written = 0
+        const placed = new Map<string, Record<string, unknown>>()
         for (const r of rows) {
           if (r.key) continue
           prev = keyBetween(prev, null)
-          store.set(collection, r.id, { [field]: prev })
-          written++
+          placed.set(r.id, { [field]: prev })
         }
+        const written = store.setMany(collection, placed).written // a row collection writes each file once
         if (flags.json) emit(JSON.stringify({ placed: written }))
         else console.log(written ? `✔ placed ${written} record(s) in ${field}` : "✔ nothing to place")
         return 0
@@ -240,7 +240,9 @@ export function recordsCommand(
         return 0
       }
       console.log(`✔ ${at}renamed ${collection}/${need(pos, 0, "old id")} → ${collection}/${out.id}`)
-      if (out.touched) console.log(`✔ rewrote ${out.rewrites} inbound reference(s) across ${out.touched} file(s)`)
+      // a row file holds many records: the rows rewritten in one are counted as rows, not as a file
+      const across = [out.touched && `${out.touched} file(s)`, out.rows && `${out.rows} row(s)`].filter(Boolean)
+      if (across.length) console.log(`✔ rewrote ${out.rewrites} inbound reference(s) across ${across.join(" and ")}`)
       return 0
     }
     // `dreamteamer values meetings status` — the vocabulary a field ACTUALLY uses, so a filter

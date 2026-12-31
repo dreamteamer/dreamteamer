@@ -12,6 +12,7 @@ import type { CsvRow } from "../../record/rowsCsv.ts"
 import { storageOf } from "../../record/storageOf.ts"
 import type { Descriptor, Fields } from "../../types.ts"
 import type { Undo } from "../types.ts"
+import type { Store } from "../Store.ts"
 
 export const isRows = (d: Descriptor): boolean => storageOf(d).format === "csv"
 
@@ -41,6 +42,35 @@ const fileName = (d: Descriptor, container: string): string => `${container}.${s
 /** The file a row lives in, inside the collection's folder `dir`. The id says so: nothing is read. */
 export const fileOfRow = (dir: string, d: Descriptor, id: string): string =>
   path.join(dir, ...fileName(d, containerOf(d, id)).split("/"))
+
+/**
+ * Refuse a write whose file, or a folder on the way to it, differs only in letter case from a name in
+ * the folder listing. Compared against the listing, not by asking the file system, so the answer is
+ * the same on one that ignores case and on one that does not: `Low/a` beside `low.<suffix>.csv` would
+ * be two files on one and one file on the other.
+ */
+export function refuseCaseClash(dir: string, d: Descriptor, id: string): void {
+  let at = dir
+  for (const seg of fileName(d, containerOf(d, id)).split("/")) {
+    const clash = fs.existsSync(at) && fs.readdirSync(at).find(n => n !== seg && n.toLowerCase() === seg.toLowerCase())
+    if (clash)
+      throw new Error(`${d.name}/${id}: ${clash} differs from ${seg} only in letter case — nothing was written.`)
+    at = path.join(at, seg)
+  }
+}
+
+/** For the workspace-wide passes: which row collection and container a record file is, or null for a file record. */
+export function rowFilesOf(store: Store): (file: string) => { d: Descriptor; container: string } | null {
+  const dirs = [...store.descriptors.values()].filter(isRows).map(d => [store.dir(d), d] as const)
+  return file => {
+    for (const [dir, d] of dirs) {
+      const rel = path.relative(dir, file).split(path.sep).join("/")
+      const tail = `.${storageOf(d).suffix}.csv`
+      if (!rel.startsWith("..") && rel.endsWith(tail)) return { d, container: rel.slice(0, -tail.length) }
+    }
+    return null
+  }
+}
 
 /**
  * Is `file` on disk, under the very name the id spells? On a file system that ignores letter case
