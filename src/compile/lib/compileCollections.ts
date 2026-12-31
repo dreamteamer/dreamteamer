@@ -503,6 +503,7 @@ export function compileCollections(ctx: CollectionsContext): {
     const doc = { ...authored }
     delete doc.mixins
     delete doc.overlay
+    delete doc.fields // held once, resolved, in `compiled.fields`: `authoredFieldsOf` reads them back
     out.set(name, {
       doc,
       resolved,
@@ -516,6 +517,7 @@ export function compileCollections(ctx: CollectionsContext): {
         overlaid_by: overlaidBy,
         unresolved_peers: unresolved,
         fields: resolved,
+        injected: Object.keys(resolved).filter(k => !Object.hasOwn(authored.fields ?? {}, k)),
         json_schema: jsonSchema,
         ...(external ? { external: true } : {}),
         ...(unavailable ? { unavailable } : {}),

@@ -3,6 +3,7 @@ import fs from "node:fs"
 import { load } from "../lib/yaml.ts"
 import { runtimeDir } from "./runtime.ts"
 import { STALE_RUNTIME } from "./consts.ts"
+import { withAuthoredFields } from "../record/descriptor.ts"
 import type { Descriptor, Descriptors } from "../types.ts"
 
 /** A kind's folder inside the compiled runtime. */
@@ -28,7 +29,7 @@ export function loadDescriptors(root: string): Descriptors | null {
   for (const f of walkDescriptors(dir)) {
     const d = load<Descriptor>(fs.readFileSync(f, "utf8"))
     if (!d?.compiled) throw new Error(STALE_RUNTIME)
-    out.set(d.name, d)
+    out.set(d.name, withAuthoredFields(d))
   }
   return out
 }

@@ -103,7 +103,11 @@ export interface DisplayBlock {
   [k: string]: Record<string, unknown> | undefined
 }
 
-/** A compiled descriptor: the authored v2 keys plus what compile decided. Read it through the accessors. */
+/**
+ * A compiled descriptor: the authored v2 keys plus what compile decided. Read it through the accessors.
+ * The FILE compile writes has no top-level `fields`; the engine puts them back on every descriptor it
+ * hands out (`withAuthoredFields`), so a reader of `d.fields` sees what the author wrote.
+ */
 export interface Descriptor extends AuthoredDescriptor {
   compiled: {
     /** the authored keys compile supplied where the author was silent — read through the accessors; per field, only the keys it supplied */
@@ -121,6 +125,8 @@ export interface Descriptor extends AuthoredDescriptor {
     overlaid_by: string[]
     unresolved_peers: string[]
     fields: Record<string, Field>
+    /** the names in `fields` that compile added and no author wrote — absent from an older engine's runtime */
+    injected?: string[]
     json_schema: Record<string, unknown>
   }
 }

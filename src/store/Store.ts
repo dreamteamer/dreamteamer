@@ -4,6 +4,7 @@ import fs from "node:fs"
 import { forgetTreeStamps, withSharedWalks } from "./lib/dirTreeStamps.ts"
 import path from "node:path"
 import { bodyField } from "../record/bodyField.ts"
+import { withAuthoredFields } from "../record/descriptor.ts"
 import { ownerIdOf } from "../record/ownerIdOf.ts"
 import { parseRef } from "../record/parseRef.ts"
 import { placedRoot, placementOf } from "../record/placement.ts"
@@ -482,8 +483,12 @@ export class Store {
     return { fields, file, descriptor: d } as { fields: Fields; file: string }
   }
 
-  /** The record as read, plus the computed fields when the read asks for them and a reader installed them. */
-  fill(collection: string, id: string, fields: Fields, { computed = false }: { computed?: boolean } = {}): Fields {
+  /**
+   * The record as read — a collection's own with its authored `fields` back (`withAuthoredFields`) —
+   * plus the computed fields when the read asks for them and a reader installed them.
+   */
+  fill(collection: string, id: string, read: Fields, { computed = false }: { computed?: boolean } = {}): Fields {
+    const fields = collection === "collections" ? withAuthoredFields(read) : read
     return computed && this.computed ? this.computed(collection, id, fields) : fields
   }
 

@@ -1,4 +1,4 @@
-import { SCALAR_TYPES } from "./consts.ts"
+import { INJECTED_FIELDS, SCALAR_TYPES } from "./consts.ts"
 import { storageOf } from "./storageOf.ts"
 import type { Descriptor, Field } from "../types.ts"
 
@@ -8,6 +8,34 @@ export const defaults = (d: Descriptor): Descriptor["compiled"]["defaults"] => b
 
 /** The resolved fields, injected ones included, in form order. */
 export const fieldsOf = (d: Descriptor): Record<string, Field> => block(d).fields ?? {}
+
+/** The fields as authored, mixins and overlays merged in: the resolved ones without what compile added. */
+export function authoredFieldsOf(d: Descriptor): Record<string, Field> {
+  const injected = new Set(block(d).injected ?? Object.keys(INJECTED_FIELDS))
+  const supplied = defaults(d).fields ?? {}
+  return Object.fromEntries(
+    Object.entries(fieldsOf(d))
+      .filter(([name]) => !injected.has(name))
+      .map(([name, f]) => [
+        name,
+        Object.fromEntries(Object.entries(f).filter(([key]) => !Object.hasOwn(supplied[name] ?? {}, key))) as Field,
+      ])
+  )
+}
+
+/**
+ * A compiled descriptor as the engine hands it out: `fields` put back where an author writes them.
+ * The file holds them once, in `compiled.fields`, and installed modules read `fields` — one of them to
+ * learn which are sensitive, where an empty answer would leak. A file that still has `fields` (an older
+ * engine's runtime, not yet recompiled) is returned as it is.
+ */
+export function withAuthoredFields<T extends object>(doc: T): T {
+  const d = doc as unknown as Descriptor
+  if (d.fields || !d.compiled) return doc
+  const keys = Object.entries(d)
+  const at = keys.findIndex(([k]) => ["constraints", "display", "compiled"].includes(k))
+  return Object.fromEntries([...keys.slice(0, at), ["fields", authoredFieldsOf(d)], ...keys.slice(at)]) as T
+}
 
 /** The fields a record STORES — everything but the virtual ones (`id`, `last_modified`). */
 export const storedFieldsOf = (d: Descriptor): Record<string, Field> =>

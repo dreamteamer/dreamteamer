@@ -9,6 +9,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { workspace, simpleCollection, seedOnce, copyWorkspace, readFile, WS_MODULE } from "../helpers/ws.ts"
+import { authoredFieldsOf } from "../../src/record/descriptor.ts"
 import { load } from "../../src/lib/yaml.ts"
 
 const LIMIT = 204_800
@@ -41,7 +42,7 @@ describe("html: a field type", () => {
     assert.equal(compiled.compiled.fields.page.type, "html")
     assert.equal(compiled.compiled.fields.page.maxLength, LIMIT)
     assert.equal(compiled.compiled.defaults.fields.page.maxLength, LIMIT)
-    assert.equal(compiled.fields.page.maxLength, undefined, "the authored field stays as written")
+    assert.deepEqual(authoredFieldsOf(compiled).page, { type: "html" }, "the authored field stays as written")
   })
 
   test("dt help lists html among the field types", () => {
