@@ -1,5 +1,7 @@
 # A collection descriptor, as compile writes it: the authored keys (mixins and overlays merged in) and
-# the `compiled` block holding everything compile decided. The authority on what each authored key
+# the `compiled` block holding everything compile decided. The file has no top-level `fields`: it holds
+# them once, resolved, as `compiled.fields`, and the engine puts the authored ones back on every
+# descriptor it hands out. The authority on what each authored key
 # means is skills/using-dreamteamer/references/collections.md; every reader asks a compiled
 # descriptor through src/descriptor.js rather than reading these keys directly.
 name: collections
@@ -48,7 +50,7 @@ fields:
   fields:
     type: map
     values: map
-    description: The fields, in the descriptor's own vocabulary, in form order.
+    description: The fields, in the descriptor's own vocabulary, in form order. The compiled file holds them once, as `compiled.fields`; a script that opens that file reads them there.
   constraints:
     type: map
     many: true
@@ -58,7 +60,7 @@ fields:
     description: How surfaces draw it — nav, list, record, form.
   compiled:
     type: map
-    description: Written by compile, never authored — defaults, module, repo, runtime, under_collection, mirrors, overlaid_by, unresolved_peers, fields, json_schema. Read a compiled descriptor to learn what a collection is.
+    description: Written by compile, never authored — defaults, module, repo, runtime, under_collection, mirrors, overlaid_by, unresolved_peers, fields (resolved), injected (the ones compile added), json_schema. Run `dt get collections/<name>` to learn what a collection is.
 display:
   nav:
     icon: schema

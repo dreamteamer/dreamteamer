@@ -20,6 +20,17 @@ export function collectionLineLength(d: { description?: unknown; use_when?: unkn
 }
 
 /**
+ * The first word of a `use_when` when it is an ordinary capitalised one, else null. The listing prints
+ * "Use when " before it, so it is written as the rest of a sentence. An acronym (`PR`), a name with a
+ * capital inside it (`GitHub`) and `I` are spelled that way anywhere; a name like `Figma` cannot be told
+ * from an ordinary word, which is why compile only warns.
+ */
+export function startsCapitalised(useWhen: unknown): string | null {
+  const word = /^\s*([A-Za-z]+)/.exec(String(useWhen ?? ""))?.[1] ?? ""
+  return /^(A|[A-Z][a-z]+)$/.test(word) ? word : null
+}
+
+/**
  * A module's ONE LINE — its `dreamteamer.description` (else its npm `description`), printed under its
  * title and above its collection lines, which already say what each record is. One clause: what the
  * module is for. Counted as `flatLength` counts.

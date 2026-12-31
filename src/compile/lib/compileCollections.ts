@@ -2,7 +2,7 @@ import Ajv from "ajv"
 import addFormats from "ajv-formats"
 import path from "node:path"
 import { targetsOf } from "../../record/descriptor.ts"
-import { COLLECTION_LINE_CAP, collectionLineLength } from "../../record/collectionLine.ts"
+import { COLLECTION_LINE_CAP, collectionLineLength, startsCapitalised } from "../../record/collectionLine.ts"
 import { baseNameOf, defaultStoragePath, inflects, namespaceOf } from "../../record/namespace.ts"
 import { patternRe } from "../../record/records.ts"
 import { renderTemplate } from "../../workspace/renderTemplate.ts"
@@ -482,6 +482,11 @@ export function compileCollections(ctx: CollectionsContext): {
     if (lineLength > COLLECTION_LINE_CAP)
       warn(
         `⚠ collection ${name}: description and use_when are ${lineLength} characters together, over ${COLLECTION_LINE_CAP} — they are its one line in every agent file, and dt check fails on it. Say what a record is and when to come here; how to write one belongs in a field's description`
+      )
+    const capital = startsCapitalised(authored.use_when)
+    if (capital)
+      warn(
+        `⚠ collection ${name}: use_when starts with a capital ("${capital} …") and the listing prints "Use when " before it — start it in lower case, or put a word before a name`
       )
     if (authored.use_when && paraphrases(authored.description, authored.use_when))
       warn(

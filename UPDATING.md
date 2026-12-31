@@ -22,6 +22,19 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.59.0 — a compiled collection holds its fields once, and `dt get collections/<name>` is short
+
+**`dt get collections/<name>` prints what a write needs**, where it printed the whole compiled file: the fields you may write with every rule on them, `add` (the command that adds one), `read_only` (what nobody sets by hand, and where to set it instead), the constraints and the bound commands. How surfaces draw the collection and what compile recorded are left out. `--full` prints the compiled file, and `--json` and `--module` are unchanged. The generated part of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` tells a session to run it before a first write, where it named the yaml file.
+
+**`.dreamteamer/collections/<name>.collection.yaml` has no top-level `fields`.** It held every field twice, once as authored and once resolved. It keeps the resolved ones, under `compiled.fields`, and is about a third smaller.
+
+- Anything that asks the engine is unchanged: `--json`, `store.descriptor()`, an extension's `analyze`. They still answer `fields` as authored.
+- **A script of yours that opens the yaml file and reads `fields`** gets nothing. Read `compiled.fields` instead; every engine since 0.33.0 writes it. Two differences: it also holds the fields the engine adds (`id`, `created`, `last_modified`), named in `compiled.injected`, and every field has its `title`. To find such scripts: `grep -rn "collection.yaml" bin scripts modules`.
+
+**Compile warns when a `use_when` starts with a capital.** The listing prints "Use when " before it. Start it in lower case; put a word before a name (`a Figma file arrives`). Nothing fails on it.
+
+Run `dt compile`, then `dt check`.
+
 ## 0.58.1 — a collection command copies as the bare command
 
 **The invocation of a `scope: collection` command no longer ends with the collection's name**, when the command is bound to that collection alone. `dt next memos` and every surface that offers the command to copy now give `/memos-sync`, where they gave `/memos-sync memos`. The name was passed to the command as its argument, which a command with an argument of its own (a date range, a file) read as that argument.
