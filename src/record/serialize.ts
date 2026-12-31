@@ -3,8 +3,10 @@ import { storageOf } from "./storageOf.ts"
 import { writeSource } from "../lib/writeSource.ts"
 import { dump } from "../lib/yaml.ts"
 import type { Descriptor, Fields } from "../types.ts"
+import { refuseRows } from "./rowsCsv.ts"
 
 export function serialize(d: Descriptor, fields: Fields, previousText?: string): string {
+  refuseRows(d)
   const format = storageOf(d).format
   if (format === "json") return JSON.stringify(fields, null, 2) + "\n"
   if (format === "yaml") return dump(fields)

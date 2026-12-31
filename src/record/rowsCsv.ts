@@ -20,6 +20,7 @@
 //   - array / object → compact JSON, object keys sorted, then quoted as any string is.
 import type { Descriptor, Fields } from "../types.ts"
 import { jsonSchemaOf, storedFieldsOf } from "./descriptor.ts"
+import { storageOf } from "./storageOf.ts"
 
 export type CsvKind = "string" | "integer" | "number" | "boolean" | "json"
 export interface CsvColumn {
@@ -225,4 +226,15 @@ export function decodeRows(text: string, columns: CsvColumn[]): CsvRow[] {
 /** Is this text exactly what `encodeRows` would write for its own rows? What `check` asks. */
 export function isCanonical(text: string, columns: CsvColumn[]): boolean {
   return encodeRows(columns, decodeRows(text, columns)) === text
+}
+
+/**
+ * Refuse a row collection where a function reads or writes one record per file (`parseRecord`,
+ * `parseRecordText`, `serialize`, `idFromRecordPath`): it would read a row file as one record.
+ */
+export function refuseRows(d: Descriptor): void {
+  if (storageOf(d).format === "csv")
+    throw new Error(
+      `${d.name} keeps its records as rows of CSV files (storage.format: csv), many to a file: read a row with readRow and write one with writeRow`
+    )
 }
