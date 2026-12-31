@@ -82,7 +82,7 @@ async function surface() {
 
   const s: Storage = dt.storageOf(d)
   accept<string>(s.path)
-  accept<"md" | "yaml" | "json" | "binary">(s.format)
+  accept<"md" | "yaml" | "json" | "binary" | "csv">(s.format)
   accept<Manifest | null>(dt.readManifest("/w"))
   const p: Presentation = dt.presentation(store.descriptors)
   accept<string>(p.collections[0].title)
