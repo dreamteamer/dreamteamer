@@ -607,6 +607,7 @@ function relations(out: Map<string, Resolving>, fail: (msg: string) => never) {
 function placement(out: Map<string, CompiledCollection>, fail: (msg: string) => never): void {
   const claims = new Map()
   for (const [name, c] of out) {
+    if (c.storage.format === "csv") rowCollection(name, c, fail)
     const under = c.storage.under
     if (!under) continue
     const where = `collection "${name}": storage.under`
@@ -632,6 +633,10 @@ function placement(out: Map<string, CompiledCollection>, fail: (msg: string) => 
       )
     if (p.storage.under)
       fail(`${where}: "${parentName}" is itself stored under another collection — one level is supported`)
+    if (p.storage.format === "csv")
+      fail(
+        `${where}: "${parentName}" is \`format: csv\` — a row has no folder to hold another collection's records; keep ${name} in its own folder`
+      )
     if (p.storage.shape !== "folder")
       fail(
         `${where}: "${parentName}" is not shape: folder — a record can only live INSIDE a parent that is a folder (storage: { shape: folder, entry: <file> } on ${parentName})`
@@ -666,4 +671,23 @@ function placement(out: Map<string, CompiledCollection>, fail: (msg: string) => 
     }
     c.compiled.under_collection = parentName
   }
+}
+
+/**
+ * What a row collection (`format: csv`) cannot be: each record is one row of a file its id names, so
+ * nothing that needs a record to be a file or a folder of its own applies. Refused rather than
+ * ignored, so a descriptor never promises what its records cannot do.
+ */
+function rowCollection(name: string, c: CompiledCollection, fail: (msg: string) => never): void {
+  const at = `collection "${name}" is \`format: csv\`: each record is one row of a file its id names (<file>/<row>)`
+  if (c.storage.shape === "folder") fail(`${at} — a row has no folder of its own; drop \`shape: folder\``)
+  if (c.storage.under) fail(`${at} — a row is not placed inside a parent's folder; drop \`storage.under\``)
+  const body = Object.entries(c.resolved).find(([, f]) => f.body)
+  if (body)
+    fail(
+      `${at} — field "${body[0]}" is a body, and prose stays one file per record; drop \`body\`, or keep the collection \`format: md\``
+    )
+  for (const key of ["accept", "max_bytes"] as const)
+    if (c.doc.storage?.[key] !== undefined)
+      fail(`${at} — \`storage.${key}\` checks a binary record's file, and a row is not a file; drop it`)
 }
