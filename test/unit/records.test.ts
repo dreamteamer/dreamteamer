@@ -112,9 +112,10 @@ describe("patternRe", () => {
 
 describe("EXT", () => {
   // `binary` is deliberately absent: an opaque record's extension is whatever was imported, so it has
-  // no fixed tail. idFromRecordPath is where that format's filenames are understood.
+  // no fixed tail. idFromRecordPath is where that format's filenames are understood. `csv` is the
+  // extension of a row collection's FILE, which holds many records.
   test("maps every format that HAS one extension", () => {
-    assert.deepEqual(EXT, { md: ".md", yaml: ".yaml", json: ".json" })
+    assert.deepEqual(EXT, { md: ".md", yaml: ".yaml", json: ".json", csv: ".csv" })
   })
 })
 
