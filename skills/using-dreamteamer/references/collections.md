@@ -54,7 +54,7 @@ The top-level keys, closed (any other is a compile error naming the list):
 | `description` · `use_when` | what one record IS, in one sentence · the situations that bring a session here, as a clause that completes "Use when". Together they are the collection's ONE line in every agent file, held to 160 characters (`dt check` fails over it); how to write a record goes in field descriptions (`data-modeling.md` §18) |
 | `internal` | workspace plumbing, left out of the domain listing — the engine's collections and the workspace module's only |
 | `sensitive` | records never leave through an export; the same key on a field keeps one field back |
-| `storage` | `path` (default `data/<name>`) · `format: md \| yaml \| json \| binary` (default `md`) · `shape: file \| folder` · `entry` (folder shape: the file that IS the record) · `suffix` (default the inflected bare name — an authored `singular` does not change it) · `under` (below) · `max_bytes` · `accept` (binary only) · `owner: module \| workspace` (whose REPO holds the records — the shipping module's clone, or this workspace, the default; below) |
+| `storage` | `path` (default `data/<name>`) · `format: md \| yaml \| json \| binary \| csv` (default `md`; `csv` below) · `shape: file \| folder` · `entry` (folder shape: the file that IS the record) · `suffix` (default the inflected bare name — an authored `singular` does not change it) · `under` (below) · `max_bytes` · `accept` (binary only) · `owner: module \| workspace` (whose REPO holds the records — the shipping module's clone, or this workspace, the default; below) |
 | `ids` | `from` and `pattern` — ids and templates, below |
 | `mixins` · `overlay` | below |
 | `fields` | the fields, in form order. **Required to be present** — it is what marks a descriptor; a `format: binary` collection writes `fields: {}` |
@@ -133,6 +133,14 @@ ids:
   the last segment); in a display template, through the target's `record_title`.
 - **`slug` of a name with no Latin letters** falls back to a short hash; the write succeeds and says
   so. Give such a collection a Latin field to slug, or pass `--id`.
+- **A row collection (`format: csv`) keeps a record as one row of a file, and its id is
+  `<file>/<row>`**: everything before the last slash names the file, the last segment is the row.
+  `ledger/entries/2026-03/bread` is the row `bread` of `data/ledger/entries/2026-03.entry.csv`. So
+  the id template decides the files: `'{{ date | date:YYYY-MM }}/{{ name | slug }}'` keeps one file
+  per month, and there is no other key for it. A local id is unique within its file, an id with no
+  `/` is refused, editing a field never moves a row, and `dt rename` to another `<file>/` does.
+  Compile refuses `shape: folder`, `storage.under`, a body field, `accept` and `max_bytes` on one,
+  and a row collection as another's `under` parent.
 
 ## display — the collection's default view
 
