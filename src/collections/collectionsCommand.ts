@@ -28,6 +28,7 @@ import { removeField } from "./removeField.ts"
 import { positionLines } from "./lib/positionLines.ts"
 import { renameField } from "./renameField.ts"
 import { renameValue } from "./renameValue.ts"
+import { shortView, SHORT_VIEW_NOTE } from "./lib/shortView.ts"
 
 /**
  * `dreamteamer add collections --name research-docs --mixins docs --id-from '{{ created | date }}--{{ title | slug }}'`
@@ -153,6 +154,15 @@ function metaCollectionsGet(ws: Workspace, store: Store, flags: Flags, pos: stri
   const doc = load<Record<string, unknown>>(fs.readFileSync(file, "utf8"))
   if (flags.json) emit(JSON.stringify({ ...doc, id: name, source: rel(ws.root, file) }, null, 2))
   else console.log(dump(doc).trimEnd())
+  return 0
+}
+
+/** `dt get collections/<c>`: the short view, or with `--full` the compiled file byte for byte. */
+function metaCollectionsShow(store: Store, name: string, full: boolean) {
+  const text = full
+    ? fs.readFileSync(store.ids("collections").get(name), "utf8")
+    : `${SHORT_VIEW_NOTE}\n${dump(shortView(store, name), { noRefs: true })}`
+  emit(text.replace(/\n$/, "")) // `emit` ends the line itself
   return 0
 }
 
@@ -355,8 +365,13 @@ export function collectionsCommand(
   if (collection === "collections" && verb === "rm") return metaCollectionsRm(ws, store, flags, pos)
   if (collection === "collections" && verb === "rename") return metaCollectionsRename(ws, store, flags, pos)
   if (collection === "collections" && verb === "set") return metaCollectionsSet(ws, store, flags, pos)
-  if (collection === "collections" && verb === "get" && flags.module !== undefined)
-    return metaCollectionsGet(ws, store, flags, pos)
+  if (collection === "collections" && verb === "get") {
+    if (flags.full && (flags.json || flags.module !== undefined))
+      throw new Error("--full prints the compiled file as it is — pass it without --json and --module")
+    if (flags.module !== undefined) return metaCollectionsGet(ws, store, flags, pos)
+    // a name no collection has is the record verb's to refuse
+    if (!flags.json && store.descriptors.has(pos[0])) return metaCollectionsShow(store, pos[0], !!flags.full)
+  }
   if (collection === "collections" && verb === "reorder") return metaCollectionsMove(ws, store, flags, pos)
   if (verb === "add-field") return metaAddField(ws, store, collection, flags)
   if (verb === "set-field") return metaUpdateField(ws, store, collection, flags)

@@ -1,0 +1,227 @@
+// Tier 2 — `dt get collections/<c>`: what a session reads before its first write of a kind. It has to
+// hold every rule a write is judged by, and its `add` line has to be one the verb accepts.
+import { test, describe, before } from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { load } from "../../src/lib/yaml.ts"
+import { workspace, simpleCollection, readFile, dt, WS_MODULE } from "../helpers/ws.ts"
+
+const RUNS = {
+  ids: { from: "{{ created | date }}--{{ name | slug }}", pattern: "^[a-z0-9-]+$" },
+  storage: { path: "data/runs" },
+  constraints: [{ if: { required: ["ended"] }, then: { required: ["verdict"] } }],
+  display: { nav: { icon: "play" } },
+  fields: {
+    name: { type: "string", required: true, description: "What ran." },
+    status: { type: "string", enum: ["open", "done"], default: "open", required: true },
+    code: { type: "string", pattern: "^[A-Z]{3}$", unique: true, examples: ["ABC"] },
+    ended: { type: "date" },
+    verdict: { type: "string" },
+    minutes: { type: "integer", minimum: 1, display: { unit: "min", width: 80 } },
+    hash: { type: "string", description: "Of the output.", display: { editable: false } },
+    shelf: { type: "shelves" },
+    steps: {
+      type: "object",
+      many: true,
+      fields: {
+        command: { type: "string", required: true, description: "What it runs.", display: { width: 200 } },
+        display: { type: "string", description: "A sub-field that is named display." },
+      },
+    },
+    scores: { type: "map", values: { type: "object", fields: { points: { type: "number", description: "Of ten." } } } },
+    page: { type: "html" },
+    compiled: { type: "boolean", description: "A field that is named compiled." },
+    notes: { type: "markdown", body: true },
+  },
+}
+const COLLECTIONS = {
+  runs: RUNS,
+  shelves: simpleCollection({
+    fields: { ...simpleCollection().fields, runs: { type: "runs", many: true, mirror_of: "shelf" } },
+  }),
+  scans: { storage: { format: "binary" }, fields: {} },
+  // no title field, and one required field a flag carries
+  marks: {
+    record_title: "{{ id }}",
+    ids: { from: "{{ run | basename }}" },
+    fields: { run: { type: "runs", required: true }, notes: { type: "markdown", body: true } },
+  },
+  // the id template needs a field nothing on the line gives
+  accounts: {
+    ids: { from: "{{ handle }}" },
+    fields: { name: { type: "string", required: true }, handle: { type: "string" } },
+  },
+  counted: { ids: { from: "{{ seq }}--{{ name | slug }}" }, fields: { name: { type: "string", required: true } } },
+  // required fields named like a flag of the verb, and like the switch to another workspace
+  links: { fields: { name: { type: "string", required: true }, from: { type: "string", required: true } } },
+  seats: { fields: { name: { type: "string", required: true }, workspace: { type: "string", required: true } } },
+  plans: {
+    fields: {
+      name: { type: "string", required: true },
+      steps: { type: "object", many: true, required: true, fields: { what: { type: "string" } } },
+    },
+  },
+  books: {
+    storage: { shape: "folder", entry: "index.md" },
+    fields: { name: { type: "string", required: true }, cast: { type: "map", required: true } },
+  },
+}
+
+describe("dt get collections/<c>: the short view", () => {
+  let w: ReturnType<typeof workspace>
+  const text = (c: string, ...flags: string[]): string => {
+    const r = w.dt("get", `collections/${c}`, ...flags)
+    assert.equal(r.code, 0, r.stderr)
+    return r.stdout
+  }
+  const view = (c: string): any => load(text(c))
+
+  before(() => {
+    w = workspace({ compile: false, collections: COLLECTIONS })
+    const own = path.join(w.root, "modules", WS_MODULE)
+    fs.mkdirSync(path.join(own, "commands"), { recursive: true })
+    fs.mkdirSync(path.join(own, "command-bindings"), { recursive: true })
+    fs.writeFileSync(
+      path.join(own, "commands", "close.command.md"),
+      "---\nname: close\ndescription: close a run\n---\n\nClose it.\n"
+    )
+    fs.writeFileSync(
+      path.join(own, "command-bindings", "close--runs.command-binding.yaml"),
+      "command: commands/close\ncollection: collections/runs\nscope: record\navailable_when:\n  status:\n    _eq: open\ndone_when:\n  status:\n    _eq: done\n"
+    )
+    w = { ...w, dt: (...a) => dt(w.root, ...a) }
+    const r = w.dt("compile")
+    assert.equal(r.code, 0, r.stderr)
+  })
+
+  test("holds every rule a write is judged by, in the descriptor's own words", () => {
+    const v = view("runs")
+    const f = v.fields
+    assert.deepEqual(v.constraints, RUNS.constraints)
+    assert.deepEqual(v.ids, RUNS.ids)
+    assert.deepEqual(f.name, RUNS.fields.name)
+    assert.deepEqual(f.status, RUNS.fields.status)
+    assert.deepEqual(f.code, RUNS.fields.code)
+    assert.equal(f.steps.many, true)
+    assert.deepEqual(f.steps.fields.command, { type: "string", required: true, description: "What it runs." })
+    assert.equal(f.scores.values.fields.points.description, "Of ten.")
+    assert.equal(typeof f.page.maxLength, "number", "a limit compile supplied is a limit")
+    assert.deepEqual(f.shelf, { type: "shelves" }, "a supplied title or on_delete is noise")
+    // the author wrote no suffix and no format, and a file named by hand needs both
+    assert.deepEqual(v.storage, { path: "data/runs", format: "md", shape: "file", suffix: "run" })
+  })
+
+  test("leaves out how it is drawn and what compile recorded, and only those", () => {
+    const v = view("runs")
+    assert.equal("compiled" in v, false)
+    assert.equal("display" in v, false)
+    assert.equal(v.fields.hash.display, undefined)
+    assert.equal(v.fields.hash.editable, false, "a command writes it")
+    assert.equal(v.fields.minutes.unit, "min", "a number's unit is about the value")
+    assert.equal(v.fields.steps.fields.command.display, undefined)
+    // a field NAMED display or compiled is a field
+    assert.equal(v.fields.steps.fields.display.type, "string")
+    assert.equal(v.fields.compiled.type, "boolean")
+  })
+
+  test("says what nobody sets by hand, and where to set it instead", () => {
+    const v = view("shelves")
+    assert.equal(v.fields.runs, undefined)
+    assert.equal(v.read_only.runs, "set `shelf` on runs")
+    for (const k of ["id", "created", "last_modified"]) assert.ok(v.read_only[k], k)
+    // a computed field, on the one core kind that has them
+    assert.ok(view("env").read_only.state)
+    assert.equal(view("env").fields.state, undefined)
+  })
+
+  test("lists the bound commands with the conditions dt next judges by", () => {
+    assert.deepEqual(view("runs").commands, [
+      {
+        command: "/close",
+        does: "close a run",
+        scope: "record",
+        available_when: { status: { _eq: "open" } },
+        done_when: { status: { _eq: "done" } },
+      },
+    ])
+    assert.equal("commands" in view("shelves"), false)
+  })
+
+  test("the add line is one the verb accepts", () => {
+    const add = (c: string) => view(c).add
+    assert.equal(add("runs"), 'dt add runs "<name>"')
+    assert.equal(add("scans"), "dt add scans <id> --from <path>")
+    assert.equal(add("marks"), "dt add marks --run <run>")
+    assert.equal(add("accounts"), 'dt add accounts "<name>" --id <id>')
+    assert.equal(add("counted"), 'dt add counted "<name>"')
+    assert.match(add("links"), /^write data\/links\/<id>\.link\.md by hand, then dt check — no flag carries `from`$/)
+    assert.match(add("seats"), /by hand.*`workspace`/)
+    assert.match(add("plans"), /^write data\/plans\/<id>\.plan\.md by hand.*`steps`/)
+    assert.match(add("books"), /^write data\/books\/<id>\/index\.md by hand.*`cast`/)
+    assert.equal(add("skills"), undefined)
+    // and the lines are run as printed
+    const run = (...a: string[]) => {
+      const r = w.dt("add", ...a)
+      assert.equal(r.code, 0, `${a.join(" ")}: ${r.stderr}`)
+    }
+    run("runs", "First")
+    const id = JSON.parse(w.dt("list", "runs", "--json").stdout)[0].id
+    run("marks", "--run", `runs/${id}`)
+    run("accounts", "Main", "--id", "main")
+    run("counted", "One")
+    const file = path.join(w.root, "scan.txt")
+    fs.writeFileSync(file, "x")
+    run("scans", "first", "--from", file)
+  })
+
+  test("storage.path is the folder dt add writes to, where the author pointed at a variable", () => {
+    const out = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "short-view-")))
+    try {
+      const e = workspace({
+        compile: false,
+        collections: { clips: simpleCollection({ storage: { path: "${env:CLIPS_ROOT}/clips" } }) },
+      })
+      const pkgFile = path.join(e.root, "modules", WS_MODULE, "package.json")
+      const pkg = JSON.parse(readFile(e.root, `modules/${WS_MODULE}/package.json`)!)
+      pkg.dreamteamer.env = ["CLIPS_ROOT"]
+      fs.writeFileSync(pkgFile, JSON.stringify(pkg))
+      fs.appendFileSync(path.join(e.root, ".env"), `\nCLIPS_ROOT=${out}\n`)
+      const c = dt(e.root, "compile")
+      assert.equal(c.code, 0, c.stderr)
+      assert.equal(dt(e.root, "add", "clips", "One").code, 0)
+      const v: any = load(dt(e.root, "get", "collections/clips").stdout)
+      assert.ok(fs.existsSync(path.join(v.storage.path, `one.${v.storage.suffix}.md`)), v.storage.path)
+    } finally {
+      fs.rmSync(out, { recursive: true, force: true })
+    }
+  })
+
+  test("--full is the compiled file byte for byte, past the 64 KB one pipe holds; --json is whole", () => {
+    const fields: Record<string, any> = { name: { type: "string", required: true } }
+    for (let i = 0; i < 300; i++) fields[`f${i}`] = { type: "string", description: "x".repeat(200) }
+    const big = workspace({ collections: { wide: { fields } } })
+    const file = readFile(big.root, ".dreamteamer/collections/wide.collection.yaml")!
+    assert.ok(file.length > 65536)
+    assert.equal(big.dt("get", "collections/wide", "--full").stdout, file)
+    const short: any = load(big.dt("get", "collections/wide").stdout)
+    assert.equal(Object.keys(short.fields).length, 301)
+    const j = JSON.parse(text("runs", "--json"))
+    assert.deepEqual(j.fields, RUNS.fields)
+    assert.ok(j.compiled.json_schema)
+  })
+
+  test("--full is refused beside --json and --module, and on anything but a collection", () => {
+    for (const extra of [["--json"], ["--module", WS_MODULE]]) {
+      const r = w.dt("get", "collections/runs", "--full", ...extra)
+      assert.equal(r.code, 1)
+      assert.match(r.stderr, /--full prints the compiled file as it is/)
+    }
+    const r = w.dt("get", "skills/using-dreamteamer", "--full")
+    assert.equal(r.code, 1)
+    assert.match(r.stderr, /unknown flag "--full"/)
+    assert.equal(w.dt("get", "collections/nowhere").code, 1)
+    assert.equal(w.dt("get", "collections/nowhere", "--full").code, 1)
+  })
+})

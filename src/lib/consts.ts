@@ -107,7 +107,7 @@ export const VERB_FLAGS: Record<string, string[]> = {
   "rename-field": ["json", "name", "to", "dry-run"],
   "rename-value": ["json", "dry-run"],
   "collections:add": ["json", "module", "name", "namespace", "mixins", "id-from", "description", "suffix"],
-  "collections:get": ["json", "module"],
+  "collections:get": ["json", "module", "full"],
   "collections:set": ["json", "module", "dry-run"],
   "collections:rm": FORCE_RM,
   "collections:rename": ["json", "namespace", "dry-run"],
@@ -131,6 +131,19 @@ export const VERB_FLAGS: Record<string, string[]> = {
  * `module=<v>` positionally, which `pairs()` reads and `stripMeta` never sees.
  */
 export const META_FLAGS = new Set(["id", "json", "force", "filter", "module", "dry-run"])
+
+/**
+ * Flags consumed BEFORE dispatch, in bin/dreamteamer.js, so no verb ever sees them. They are real
+ * and honoured; they are simply honoured earlier than VERB_FLAGS/WORKSPACE_FLAGS can express.
+ *
+ * ⚠ Listing one here EXEMPTS it from the "documented flags are accepted by some verb" guard, which
+ * exists because 0.19.0 shipped a flag that was documented and silently swallowed. The exemption is
+ * only safe while the behaviour is pinned somewhere else: `--workspace` / `-w` is covered end-to-end in
+ * test/integration/workspace-flag.test.js and `--vault` in cross-workspace-targeting.test.js. A global
+ * flag with no such file is the exact defect that guard was written to catch \u2014 add the coverage,
+ * not the entry.
+ */
+export const GLOBAL_FLAGS = ["workspace", "vault"]
 
 // `dump` is for GENERATED output — the compiled runtime, a record's front matter, a harness file —
 // where nothing was hand-formatted and byte-stability is the only thing that matters. A module
