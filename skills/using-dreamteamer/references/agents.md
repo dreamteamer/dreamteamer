@@ -118,7 +118,7 @@ description: dispatch when freshly-written records need checking against their c
 tools: [Read, Grep, Glob, Bash]          # no Write, no Edit — read-only is the guarantee
 skills: [skills/using-dreamteamer]        # qualified; verified at compile
 ---
-Load the skills above, then read the compiled descriptor of every collection the dispatch prompt
+Load the skills above, then run `dt get collections/<name>` for every collection the dispatch prompt
 names. Sample the named records against them: field conventions, reference shape, id shape,
 suspiciously empty required fields. Do not fix anything. Hand back one line per problem —
 `<ref> — <what is wrong> — <the fix>` — then the list of records checked and found clean.

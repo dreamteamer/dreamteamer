@@ -304,9 +304,9 @@ function collectionsSection(
 ): string[] {
   if (!index.length) return []
   const lines = [
-    "MODULES AND THEIR COLLECTIONS — one line per collection: what a record is, and when to come to it. Read",
-    "`.dreamteamer/collections/<name>.collection.yaml` before writing a kind for the first time this session;",
-    "`dt add <collection>` generates the id and rejects an invalid write before disk.",
+    "MODULES AND THEIR COLLECTIONS — one line per collection: what a record is, and when to come to it. Run",
+    "`dt get collections/<name>` before writing a kind for the first time this session: it prints the fields, the",
+    "rules and the command that adds one. `dt add <collection>` rejects an invalid write before disk.",
   ]
   // an installed package's collection nobody has written a record into: a NAME, not a line
   // (emptyPackageCollections.ts says when a collection counts as one)
@@ -344,7 +344,10 @@ function collectionsSection(
     for (const c of data.filter(c => c.module === m.id)) lines.push(collectionLine(c))
   }
   if (quiet.size)
-    lines.push("", `No records yet (read the descriptor before the first write): ${[...quiet].sort().join(" · ")}.`)
+    lines.push(
+      "",
+      `No records yet (\`dt get collections/<name>\` before the first write): ${[...quiet].sort().join(" · ")}.`
+    )
   // a module with no collection listed above heads no group; its id stays findable for `dt run`
   const others = modules
     .filter(m => !listed(m) && !engine.has(m.id))
@@ -360,7 +363,7 @@ function collectionsSection(
 
 /**
  * ONE LINE per collection: what a record is, then when to come to the collection. Nothing about how
- * to write one — the compiled descriptor says that, and it is read before a first write of a kind.
+ * to write one — `dt get collections/<name>` says that, and it is run before a first write of a kind.
  * The two keys are held to COLLECTION_LINE_CAP together (`dt check` fails over it), which is what
  * keeps this file an index a harness can afford to load whole. Printed as authored: a line over the
  * cap is warned about and never cut, because a cut would silently drop whatever its tail said.
@@ -464,7 +467,7 @@ function orientationBlock(
     // reaching back for `engineVersion` would close a cycle for the sake of one string.
     `this workspace is a typed record DSL operated by dreamteamer v${version} — collections are the`,
     "nouns. **read the `using-dreamteamer` skill before working with data or changing what the",
-    "workspace keeps or does.** schemas (read): `.dreamteamer/collections/` (provenance:",
+    "workspace keeps or does.** schemas (read): `dt get collections/<name>` (provenance:",
     "`.dreamteamer/manifest.yaml`). sources (write): " + sourcesLine,
     `\`command-bindings/\`, \`ui-views/\`, \`mixins/\`${extra.kinds.map(k => `, \`${k}/\``).join("")}`,
     "(see manifest for channels). data: `data/`. records are `<id>.<suffix>.<ext>`",

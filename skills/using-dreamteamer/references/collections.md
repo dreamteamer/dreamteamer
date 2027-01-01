@@ -189,12 +189,14 @@ compile decided. The order explains most "why does the compiled file say that" q
    itself compile, and `ids.pattern`, which must be a valid regex.
 5. **The reference contract**, then **relations** — every `mirror_of` checked against its owner
    across ALL descriptors at once, because a relation spans two files — then placement.
-6. **Bytes dump** to `.dreamteamer/collections/<name>.collection.yaml`. `compiled` holds `defaults`
-   (every value compile supplied), `module`, `repo`, `runtime`, `under_collection`, `mirrors`,
-   `overlaid_by`, `unresolved_peers`, `fields` (resolved) and `json_schema`.
+6. **Bytes dump** to `.dreamteamer/collections/<name>.collection.yaml`: the authored keys without
+   `fields`, and `compiled`, which holds `defaults` (every value compile supplied), `module`, `repo`,
+   `runtime`, `under_collection`, `mirrors`, `overlaid_by`, `unresolved_peers`, `fields` (resolved,
+   the file's one copy), `injected` (the fields compile added) and `json_schema`. `--json` and the
+   engine's API still answer `fields` as authored; a script that opens the file reads `compiled.fields`.
 
-**Read the compiled file to know what IS; edit the source to change it.** `compiled.defaults` is
-the diff between what you wrote and what holds.
+**Run `dt get collections/<name>` to know what IS; edit the source to change it.** `compiled.defaults`
+(`--full`) is the diff between what you wrote and what holds.
 
 ## the system collections, one sentence each
 

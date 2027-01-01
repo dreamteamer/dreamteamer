@@ -1,7 +1,7 @@
 import path from "node:path"
 import fs from "node:fs"
 import { execFileSync } from "node:child_process"
-import { fieldsOf, targetsOf } from "../record/descriptor.ts"
+import { fieldsOf, targetsOf, withAuthoredFields } from "../record/descriptor.ts"
 import { displayOf } from "../record/displayOf.ts"
 import { ensureEditorRecommendation } from "./ensureEditorRecommendation.ts"
 import { ensureEnvExample } from "./lib/ensureEnvExample.ts"
@@ -1462,7 +1462,7 @@ export function compile(ws: Workspace): 0 {
     for (const [rt, e] of entries) {
       if (!rt.startsWith("collections/")) continue
       const doc = load<Descriptor>(e.bytes.toString("utf8"))
-      if (doc?.name) descriptors.set(doc.name, doc)
+      if (doc?.name) descriptors.set(doc.name, withAuthoredFields(doc))
     }
     const draft = Object.freeze({
       entries,
@@ -1476,8 +1476,10 @@ export function compile(ws: Workspace): 0 {
       declaredVars: [...declaredVars],
       declaredEnv: [...declaredEnv.keys()],
       previousManifest: prevManifest,
-      parse: <T>(rt: string) =>
-        loadSource(entries.get(rt).bytes.toString("utf8"), entries.get(rt).sources[0].path) as T,
+      parse: <T>(rt: string) => {
+        const doc = loadSource(entries.get(rt).bytes.toString("utf8"), entries.get(rt).sources[0].path)
+        return (rt.startsWith("collections/") ? withAuthoredFields(doc) : doc) as T
+      },
     })
     for (const ext of extensions) {
       if (!ext.analyze) continue

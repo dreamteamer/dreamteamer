@@ -116,8 +116,11 @@ is a repo of its own commits there.
   reorder collections/<c> …                 (refused since 0.49: the nav's order is nav.yaml — the
                                                sidebar's Move entries or a hand edit; display.nav.order
                                                compiles and moves no row)
-  get    collections/<c> [--module <m>]       (--module prints ONE module's source contribution
-                                               rather than the merged descriptor)
+  get    collections/<c> [--full | --json | --module <m>]
+                                              (what a write needs: the fields to write, the ones
+                                               nobody sets by hand, the bound commands. --full
+                                               prints the compiled file, --json the whole
+                                               descriptor, --module ONE module's source)
   list   modules | collections | skills | …   (id · location · path · namespaces · package name)
   revert <system>/<id>                        (refused: its source is in git —
                                                \`git checkout <sha> -- <path>\` then \`dt compile\`)

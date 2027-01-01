@@ -2,7 +2,7 @@ import Ajv from "ajv"
 import addFormats from "ajv-formats"
 import path from "node:path"
 import { targetsOf } from "../../record/descriptor.ts"
-import { COLLECTION_LINE_CAP, collectionLineLength } from "../../record/collectionLine.ts"
+import { COLLECTION_LINE_CAP, collectionLineLength, startsCapitalised } from "../../record/collectionLine.ts"
 import { baseNameOf, defaultStoragePath, inflects, namespaceOf } from "../../record/namespace.ts"
 import { patternRe } from "../../record/records.ts"
 import { renderTemplate } from "../../workspace/renderTemplate.ts"
@@ -483,6 +483,11 @@ export function compileCollections(ctx: CollectionsContext): {
       warn(
         `⚠ collection ${name}: description and use_when are ${lineLength} characters together, over ${COLLECTION_LINE_CAP} — they are its one line in every agent file, and dt check fails on it. Say what a record is and when to come here; how to write one belongs in a field's description`
       )
+    const capital = startsCapitalised(authored.use_when)
+    if (capital)
+      warn(
+        `⚠ collection ${name}: use_when starts with a capital ("${capital} …") and the listing prints "Use when " before it — start it in lower case, or put a word before a name`
+      )
     if (authored.use_when && paraphrases(authored.description, authored.use_when))
       warn(
         `⚠ collection ${name}: use_when restates its description — name the SITUATION that brings a session here (search here first · capture here when), not the noun again`
@@ -503,6 +508,7 @@ export function compileCollections(ctx: CollectionsContext): {
     const doc = { ...authored }
     delete doc.mixins
     delete doc.overlay
+    delete doc.fields // held once, resolved, in `compiled.fields`: `authoredFieldsOf` reads them back
     out.set(name, {
       doc,
       resolved,
@@ -516,6 +522,7 @@ export function compileCollections(ctx: CollectionsContext): {
         overlaid_by: overlaidBy,
         unresolved_peers: unresolved,
         fields: resolved,
+        injected: Object.keys(resolved).filter(k => !Object.hasOwn(authored.fields ?? {}, k)),
         json_schema: jsonSchema,
         ...(external ? { external: true } : {}),
         ...(unavailable ? { unavailable } : {}),

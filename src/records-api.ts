@@ -51,6 +51,7 @@ export { splitRef } from "./record/splitRef.ts"
 export { canonicalCollection } from "./record/ref.ts"
 export {
   fieldsOf,
+  authoredFieldsOf,
   storedFieldsOf,
   jsonSchemaOf,
   bodyFieldOf,

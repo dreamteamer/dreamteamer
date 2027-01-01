@@ -58,12 +58,14 @@ the verbs and flags are `dt help`'s job; what to know *about* them:
 
 ## before writing anything
 
-read the compiled descriptor: `.dreamteamer/collections/<collection>.collection.yaml`. it holds
-what the author wrote — `fields` (each with its `type`, `required`, `enum`, `description`…),
-`storage`, `ids` (`from` + `pattern`), `record_title`, `display` — and a `compiled:` block with
-what compile decided: `defaults` (every value it supplied), `fields` (resolved, the injected `id`,
-`created` and `last_modified` included) and `json_schema` (what the validator runs). the field
-vocabulary is `collections.md`.
+run `dt get collections/<collection>`. it prints what a write needs, in the descriptor's own words:
+`add` (the command that adds one, or how the file is written where no flag can carry a value),
+`fields` (each with its `type`, `required`, `enum`, `pattern`, `description`…), `constraints` (rules
+across fields), `storage`, `ids`, `read_only` (what nobody sets by hand, and for a mirror which field
+to set instead) and `commands` (the bound commands, with the conditions `dt next` judges by). how a
+surface draws the collection is left out: `--full` prints the compiled file, `--json` everything. the
+field vocabulary is `collections.md`. where `dt` cannot run, the file is
+`.dreamteamer/collections/<collection>.collection.yaml`, its fields under `compiled.fields`.
 
 the descriptor is the CONTRACT, and it is required to be sufficient: each field's `description`
 carries its conventions, an `examples:` list carries a canonical value where the shape is

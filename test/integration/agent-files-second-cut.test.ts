@@ -133,7 +133,7 @@ describe("an installed package's empty collection", () => {
     compile(ws.root)
     let l = listingOf(ws.root)
     assert.doesNotMatch(l, /^- probe-shelves — /m)
-    assert.match(l, /^No records yet \(read the descriptor before the first write\): [^\n]*\bprobe-shelves\b/m)
+    assert.match(l, /^No records yet \(`dt get collections\/<name>` before the first write\): [^\n]*\bprobe-shelves\b/m)
     assert.match(l, /^- notes — /m, "the workspace's own empty collection keeps its line")
     fs.mkdirSync(path.join(ws.root, "data", "probe-shelves", "2026"), { recursive: true })
     fs.writeFileSync(path.join(ws.root, "data", "probe-shelves", "2026", "a.shelf.md"), "---\nname: a\n---\n")

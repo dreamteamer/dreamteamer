@@ -23,7 +23,7 @@ unsure which skill owns the job in front of you.
 
 | concern | where | rule |
 |---|---|---|
-| schemas (read) | `.dreamteamer/collections/*.collection.yaml` | the single source of truth for what exists and its shape. **never edit under `.dreamteamer/`** — generated and gitignored |
+| schemas (read) | `dt get collections/<name>` | the single source of truth for what exists and its shape, printed from `.dreamteamer/collections/<name>.collection.yaml`. **never edit under `.dreamteamer/`** — generated and gitignored |
 | provenance | `.dreamteamer/manifest.yaml` | which module shipped which entry |
 | sources (write) | `modules/<module>/<kind>/` — **including the workspace's own**, the `dreamteamer.workspace_module` named in `package.json` | a source folder at the workspace ROOT is a compile error (whenever `workspace_module` is set — every `dt init` workspace); same-name collisions across modules too. after ANY source change: `dt compile` |
 | instructions (write) | `DREAMTEAMER.md` at the root | compiled into `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` after the orientation paragraph and before the generated listing; those three are gitignored, so a rule written into them reaches no clone. A line stays in `DREAMTEAMER.md` only if breaking it does damage before a skill could load, or it is the trigger that loads a skill or dispatches an agent; a procedure, a reason, or a rule for one role goes into a skill or an agent definition. |
@@ -212,8 +212,8 @@ unmeasured (where a number genuinely cannot be known before the run, the plan sa
    key** (`"dreamteamer": {}` is enough) — without it, the folder is silently ignored.
 2. **the filename is the id.** where a record also carries a frontmatter `name` (agents,
    commands), the two must agree, or the id lies and dispatch misses.
-3. **the meta-descriptor is the spec.** every source kind is itself a collection — read
-   `.dreamteamer/collections/<kind>.collection.yaml`; its field descriptions are the contract.
+3. **the meta-descriptor is the spec.** every source kind is itself a collection — run
+   `dt get collections/<kind>`; its field descriptions are the contract.
    prose drifts, and a sample record is one arbitrary instance — when a schema underdocuments a
    convention, fixing the schema IS the task (`references/records.md`).
 4. **`dt compile`, then `dt check`**, after any source change. compile fails closed — a bad
