@@ -19,6 +19,7 @@ describe("the agent files send a session to dt get, not to the yaml", () => {
     const skill = ".dreamteamer/skills/using-dreamteamer"
     assert.match(readFile(w.root, `${skill}/SKILL.md`)!, /schemas \(read\) \| `dt get collections\/<name>`/)
     assert.match(readFile(w.root, `${skill}/references/records.md`)!, /run `dt get collections\/<collection>`/)
+    assert.match(readFile(w.root, `${skill}/references/agents.md`)!, /run `dt get collections\/<name>` for every/)
     assert.match(readFile(w.root, `${skill}/references/collections.md`)!, /authored keys without\s+`fields`/)
     assert.match(w.dt("get", "collections/collections").stdout, /as\s+`compiled\.fields`/)
   })

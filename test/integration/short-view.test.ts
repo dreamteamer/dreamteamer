@@ -38,6 +38,29 @@ const RUNS = {
 }
 const COLLECTIONS = {
   runs: RUNS,
+  // a constraint asks for another field unless the status says otherwise, and the line gives no status
+  calls: {
+    constraints: [
+      { if: { required: ["status"], properties: { status: { const: "open" } } }, else: { required: ["choice"] } },
+    ],
+    fields: {
+      name: { type: "string", required: true },
+      status: { type: "string", enum: ["open", "made"], default: "made" },
+      choice: { type: "string" },
+      maker: { type: "string", display: { editable: "create" } },
+      blank: { type: "string", description: "Its display is empty.", display: null },
+    },
+  },
+  // stored inside its parent's folder, and not addable by a command
+  kids: {
+    storage: { under: { parent: "shelf", subfolder: "kids" } },
+    fields: {
+      name: { type: "string", required: true },
+      shelf: { type: "racks", required: true },
+      steps: { type: "object", many: true, required: true, fields: { what: { type: "string" } } },
+    },
+  },
+  racks: { storage: { shape: "folder", entry: "rack.md" }, ...simpleCollection() },
   shelves: simpleCollection({
     fields: { ...simpleCollection().fields, runs: { type: "runs", many: true, mirror_of: "shelf" } },
   }),
@@ -126,6 +149,13 @@ describe("dt get collections/<c>: the short view", () => {
     assert.equal(v.fields.compiled.type, "boolean")
   })
 
+  test("a field whose display is empty prints like one without it, and the first lines explain both marks", () => {
+    const f = view("calls").fields
+    assert.deepEqual(f.blank, { type: "string", description: "Its display is empty." })
+    assert.equal(f.maker.editable, "create")
+    assert.match(text("calls"), /^# What a write needs\..*\n# `editable: false`:.*`editable: create`:/)
+  })
+
   test("says what nobody sets by hand, and where to set it instead", () => {
     const v = view("shelves")
     assert.equal(v.fields.runs, undefined)
@@ -151,7 +181,9 @@ describe("dt get collections/<c>: the short view", () => {
 
   test("the add line is one the verb accepts", () => {
     const add = (c: string) => view(c).add
-    assert.equal(add("runs"), 'dt add runs "<name>"')
+    assert.equal(add("runs"), 'dt add runs "<name>" # `constraints` may ask for more')
+    assert.equal(add("calls"), 'dt add calls "<name>" --choice <choice> # `constraints` may ask for more')
+    assert.match(add("kids"), /^write data\/racks\/<shelf>\/kids\/<id>\.kid\.md by hand.*`steps`/)
     assert.equal(add("scans"), "dt add scans <id> --from <path>")
     assert.equal(add("marks"), "dt add marks --run <run>")
     assert.equal(add("accounts"), 'dt add accounts "<name>" --id <id>')
@@ -167,6 +199,7 @@ describe("dt get collections/<c>: the short view", () => {
       assert.equal(r.code, 0, `${a.join(" ")}: ${r.stderr}`)
     }
     run("runs", "First")
+    run("calls", "Second", "--choice", "this")
     const id = JSON.parse(w.dt("list", "runs", "--json").stdout)[0].id
     run("marks", "--run", `runs/${id}`)
     run("accounts", "Main", "--id", "main")

@@ -143,7 +143,7 @@ function metaCollectionsMove(_ws: Workspace, store: Store, _flags: Flags, pos: s
 
 /**
  * `dt get collections/<c> --module <m>` — ONE module's source contribution, not the merged
- * descriptor. The merged one is what `dt get collections/<c>` prints and what every reader uses;
+ * descriptor. The merged one is what `dt get collections/<c>` prints from and what every reader uses;
  * this is the only way to see what a given module actually wrote, which is the question an overlay
  * makes unanswerable from the runtime alone.
  */
