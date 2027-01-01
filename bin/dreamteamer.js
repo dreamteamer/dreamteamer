@@ -17,6 +17,12 @@ import { fileURLToPath } from "node:url"
 // The scan stops where `dt run <module> <script>` hands its arguments to the script: those are the
 // script's, and a `-w` among them is its own flag, never this CLI's workspace.
 const GLOBAL_FLAG = /^(--workspace|-w|--vault)(=|$)/
+
+// DT_WITHHOLD_VALUES set (to anything but 0, false, no, off): the same command, run as a child, printed as structure only (src/lib/withhold.ts)
+if (!/^(0|false|no|off)?$/i.test(process.env.DT_WITHHOLD_VALUES ?? "")) {
+  const { withheld } = await import(engineEntry("lib/withhold"))
+  process.exit(withheld(fileURLToPath(import.meta.url), process.argv.slice(2)))
+}
 //
 // After `dt env set|add|unset|move`, a bare `--workspace` is that verb's own flag — write to this
 // workspace's .env rather than the user file (cr-dt-012) — and never this CLI's: `-w <path>`,

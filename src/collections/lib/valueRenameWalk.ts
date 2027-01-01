@@ -9,7 +9,7 @@ import { walkFilter } from "./walkFilter.ts"
 import { walkSources } from "./walkSources.ts"
 import type { Store } from "../../store/Store.ts"
 import { fieldsOf } from "../../record/descriptor.ts"
-import type { Field, Workspace } from "../../types.ts"
+import type { Field, Fields, Workspace } from "../../types.ts"
 
 export function valueRenameWalk(
   ws: Workspace,
@@ -69,11 +69,11 @@ export function valueRenameWalk(
     },
   }
   const { positions, edits } = walkSources(ws, store, collection, visit)
-  const records = recordRewrites(store, collection, fields => {
+  const rewrite = (fields: Fields): Fields | null => {
     const v = fields[field]
     if (v === from) return { ...fields, [field]: to }
     if (Array.isArray(v) && v.includes(from)) return { ...fields, [field]: v.map(x => (x === from ? to : x)) }
     return null
-  })
-  return { positions, edits, records }
+  }
+  return { positions, edits, records: recordRewrites(store, collection, rewrite), rewrite }
 }

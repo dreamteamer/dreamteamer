@@ -41,6 +41,13 @@ describe("dt check — record files no collection reads", () => {
     assert.equal(r.code, 0, r.stdout + r.stderr)
     assert.doesNotMatch(r.stdout, /no collection here reads/)
   })
+  test("a `<name>.<word>.csv` says nothing in a workspace with no row collection", () => {
+    const ws = workspace({ collections: { alphas: simpleCollection() } })
+    put(ws.root, "data/misc/report.q1.csv", "name,label\na,b\n")
+    const r = ws.dt("check")
+    assert.equal(r.code, 0, r.stdout + r.stderr)
+    assert.doesNotMatch(r.stdout, /no collection here reads/)
+  })
   test("a package here that defines the collection but is not compiled is named", () => {
     const ws = workspace({ collections: { alphas: simpleCollection() } })
     put(

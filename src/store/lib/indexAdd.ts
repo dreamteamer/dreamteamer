@@ -1,6 +1,7 @@
 import { placementOf } from "../../record/placement.ts"
 import path from "node:path"
 import type { Store } from "../Store.ts"
+import { isRows } from "./rowFile.ts"
 
 export function indexAdd(
   store: Store,
@@ -13,6 +14,7 @@ export function indexAdd(
   // disk — either way a walk is the current answer and this has nothing to add to it.
   if (!memo || store._idsCache.has(collection)) return
   const d = store.descriptor(collection)
+  if (isRows(d)) return // one file holds many ids, so the next ids() reads the files again
   const dir = store.dir(d)
   // a placed collection's order is by ID (see _walkIds), so the insertion point is too
   const byId = !!placementOf(d)

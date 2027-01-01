@@ -2,8 +2,11 @@ import { storageOf } from "../../record/storageOf.ts"
 import path from "node:path"
 import type { Store } from "../Store.ts"
 import type { Undo } from "../types.ts"
+import { takeWritten } from "./rowFile.ts"
+import { refusePendingRows } from "./pendingRows.ts"
 
 export function commit(store: Store, files: string[], subject: string, undo: Undo | null, repo = "."): void {
+  const own = takeWritten()
   if (!store.autoCommit) return
   // A file under an env-pointed root outside the workspace is outside every repo here BY DESIGN
   // — never handed to git, which would refuse it and roll the write back.
@@ -12,6 +15,13 @@ export function commit(store: Store, files: string[], subject: string, undo: Und
     .map(d => path.resolve(store.root, storageOf(d).path) + path.sep))
   files = files.filter(f => !outside.some(o => path.resolve(f).startsWith(o)))
   if (!files.length) return
+  // a row file is published whole: one holding a pending row this write did not make is refused, undone
+  try {
+    refusePendingRows(store, files, "Nothing was written.", own)
+  } catch (e) {
+    undo?.()
+    throw e
+  }
   // ONE COMMIT PER REPO. The record's own repo is `repo`; a file a rename rewrote in another repo
   // belongs to that repo, so the files are grouped by the longest known repo that holds each. A failure in a later group leaves an earlier group's commit standing — the same
   // per-repo truth `dt commit` prints, stated here rather than pretended away.

@@ -3,6 +3,9 @@ import { atomicWrite } from "../lib/atomicWrite.ts"
 import type { Store } from "./Store.ts"
 import type { RewriteResult, Undo } from "./types.ts"
 import { escapeRe } from "../lib/escapeRe.ts"
+import { fieldsOf, targetsOf } from "../record/descriptor.ts"
+import type { Descriptor, Fields } from "../types.ts"
+import { readRows, rewriteRows, rowFilesOf } from "./lib/rowFile.ts"
 
 export function rewriteRefsBatch(store: Store, pairs: [oldRef: string, newRef: string][]): RewriteResult {
   const plans = pairs.map(([oldRef, newRef]) => {
@@ -29,6 +32,7 @@ export function rewriteRefsBatch(store: Store, pairs: [oldRef: string, newRef: s
   })
   // a bare pass matches `[[base]]`, which does NOT contain the ref — so the basename is a needle too
   const probe = commonPrefix(plans.flatMap(p => (p.bareRe ? [p.oldRef, p.base] : [p.oldRef])))
+  const rowProbe = commonPrefix(plans.map(p => p.oldRef)) // a row has no prose, so no bare wikilink
 
   const touched: string[] = []
   const skipped: RewriteResult["skipped"] = []
@@ -39,8 +43,52 @@ export function rewriteRefsBatch(store: Store, pairs: [oldRef: string, newRef: s
   const restore = () => {
     for (const u of [...undos].reverse()) u()
   }
+  const rowFile = rowFilesOf(store)
+  const rows: string[] = []
+  /**
+   * A row file is rewritten cell by cell, never as text: a reference-typed cell and a JSON cell follow
+   * the rename, and a free-text cell naming the old record is left and counted, as prose is.
+   */
+  const inRows = (f: string, d: Descriptor, container: string): void => {
+    const fields = fieldsOf(d)
+    const changed = new Map<string, Fields>()
+    for (const [local, row] of readRows(d, f, rowProbe)) {
+      const out: Fields = { ...row }
+      let n = 0
+      for (const [k, v] of Object.entries(row)) {
+        if (v === null || (typeof v !== "string" && typeof v !== "object")) continue
+        const free = typeof v === "string" && !targetsOf(fields[k])
+        let t = typeof v === "string" ? v : JSON.stringify(v)
+        for (const p of plans) {
+          const c = free ? (t.match(p.refRe) ?? []).length : 0
+          if (c)
+            skipped.push({
+              file: f,
+              row: `${d.name}/${container}/${local}`,
+              count: c,
+              oldRef: p.oldRef,
+              newRef: p.newRef,
+            })
+          else if (!free) t = t.replace(p.refRe, () => (n++, p.newRef))
+        }
+        out[k] = typeof v === "string" ? t : JSON.parse(t)
+      }
+      if (!n) continue
+      changed.set(local, out)
+      rewrites += n
+      rows.push(`${d.name}/${container}/${local}`)
+    }
+    if (!changed.size) return
+    undos.push(rewriteRows(d, f, (row, local) => changed.get(local) ?? row))
+    touched.push(f)
+  }
   try {
     for (const f of store.recordFiles()) {
+      const rf = rowFile(f)
+      if (rf) {
+        inRows(f, rf.d, rf.container)
+        continue
+      }
       const text = fs.readFileSync(f, "utf8")
       if (probe && !text.includes(probe)) continue
       // prose scoping applies to EVERY .md — a frontmatter-less file is all body
@@ -88,7 +136,7 @@ export function rewriteRefsBatch(store: Store, pairs: [oldRef: string, newRef: s
     restore() // "nothing was rewritten" stays true of a batch that died half way through it
     throw e
   }
-  return { touched, rewrites, skipped, ambiguous, restore }
+  return { touched, rewrites, skipped, ambiguous, restore, rows }
 }
 
 /**

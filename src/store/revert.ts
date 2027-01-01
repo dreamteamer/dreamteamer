@@ -9,6 +9,8 @@ import { bodyField } from "../record/bodyField.ts"
 import { atomicWrite } from "../lib/atomicWrite.ts"
 import type { Store } from "./Store.ts"
 import type { Undo } from "./types.ts"
+import { isRows, localOf, writeRow } from "./lib/rowFile.ts"
+import { diffRows, textAt } from "./lib/pendingRows.ts"
 
 export function revert(
   store: Store,
@@ -30,19 +32,24 @@ export function revert(
   // in the repo that holds the FILE — a module-owned record's history is in that module's repo
   const fileRepo = path.resolve(store.root, store.repoOfFile(d, file))
   const relPath = store.pathAt(d, id, hash) ?? path.relative(fileRepo, file).split(path.sep).join("/")
-  let previousContent
+  // a row: its values at `hash`, decoded as `changes` decodes an old version of its file; it is written
+  // into its file and compared as values, every other row's line left as it is
+  const rows = isRows(d)
+  const row = rows && diffRows(d, null, textAt(fileRepo, hash, relPath)).find(r => r.id === localOf(id))?.now
+  let previousContent = row ? JSON.stringify(row) : undefined
   try {
-    previousContent = execFileSync("git", ["show", "--end-of-options", `${hash}:${relPath}`], {
+    if (rows && !row) throw new Error()
+    previousContent ??= execFileSync("git", ["show", "--end-of-options", `${hash}:${relPath}`], {
       cwd: fileRepo,
       stdio: QUIET,
     }).toString()
   } catch {
     throw new Error(`${collection}/${id}: no content at ${hash} for ${relPath} — nothing was reverted.`)
   }
-  const current = fs.readFileSync(file, "utf8")
+  const current = rows ? JSON.stringify(currentFields) : fs.readFileSync(file, "utf8")
   if (current === previousContent) return { id, reverted: false }
   // parse + validate the historical content before it touches disk
-  const tmpFields = parseRecordText(previousContent, d, bodyField(d))
+  const tmpFields = rows ? structuredClone(row || {}) : parseRecordText(previousContent, d, bodyField(d))
   // Snapshot BEFORE validate(), which qualifies bare refs in place. The mirror pass has to see
   // the record as the restored BYTES spell it — revert writes historical content verbatim, which
   // is the whole point of a revert — because `check` re-reads that file and expects a mirror only
@@ -62,10 +69,11 @@ export function revert(
     let unmove: Undo | null = null
     const undo = () => {
       unmove?.()
-      atomicWrite(file, current)
+      if (!rows) atomicWrite(file, current)
     }
     try {
-      atomicWrite(file, previousContent)
+      if (rows) unmove = writeRow(d, file, id, restored, currentFields)
+      else atomicWrite(file, previousContent)
       if (target !== file) unmove = store._moveRecord(d, file, target)
     } catch (e) {
       undo()

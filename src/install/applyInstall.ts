@@ -8,6 +8,7 @@ import type { Workspace } from "../types.ts"
 import { childEnv } from "../lib/childEnv.ts"
 import { compile } from "../compile/compile.ts"
 import { resolveNpm } from "../lib/npm/resolveNpm.ts"
+import { installRowsMerge } from "../lib/git/rowsMerge.ts"
 
 type StepFn = (
   ws: Workspace,
@@ -205,6 +206,13 @@ export async function applyInstall(
       failed++
       log(`✖ ${s.id} failed (exit ${code})`)
     } else if (kind === "dependencies") installed = true
+  }
+  // after compile, which decides the row collections: each one's merge driver, silent when already registered
+  try {
+    if (!dryRun) for (const r of installRowsMerge(ws.root)) log(`✔ merge driver: row files in ${r} merge by row`)
+  } catch (e) {
+    failed++
+    log(`✖ merge driver: ${e.message.split("\n")[0]}`)
   }
   return failed ? 1 : 0
 }

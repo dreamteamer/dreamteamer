@@ -5,6 +5,7 @@ import path from "node:path"
 import { walk } from "../../lib/walk.ts"
 import { idFromRecordPath } from "../../record/idFromRecordPath.ts"
 import type { Store } from "../Store.ts"
+import { isRows, rowsOf } from "./rowFile.ts"
 
 export function* walkRoot(
   store: Store,
@@ -20,6 +21,11 @@ export function* walkRoot(
       const main = path.join(root, e, storageOf(d).entry ?? "SKILL.md")
       if (fs.existsSync(main)) yield [e, main]
     }
+    return
+  }
+  // one pair per row; each file's own mtime goes into `seen`, so an edit in place moves the memo key
+  if (isRows(d)) {
+    for (const r of rowsOf(root, d, undefined, seen)) yield [r.id, r.file]
     return
   }
   for (const f of walk(root, seen)) {

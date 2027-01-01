@@ -46,7 +46,7 @@ import { qualifyBareRefs } from "./lib/qualifyBareRefs.ts"
 import { checkRefs } from "./lib/checkRefs.ts"
 import { add } from "./add.ts"
 import { addFile } from "./addFile.ts"
-import { set } from "./set.ts"
+import { set, setMany } from "./set.ts"
 import { pathAt } from "./lib/pathAt.ts"
 import { assertUnambiguous } from "./lib/assertUnambiguous.ts"
 import { rm } from "./rm.ts"
@@ -61,6 +61,7 @@ import { commitIn } from "./lib/commitIn.ts"
 import type { RewriteResult, RelocatePlan, Undo } from "./types.ts"
 import { escapeRe } from "../lib/escapeRe.ts"
 import { pruneEmptyDirs } from "./lib/pruneEmptyDirs.ts"
+import { fileOfRow, hasRow, isRows, readRow, rowsOf, takeWritten } from "./lib/rowFile.ts"
 export class Store {
   root: string
   runtime: string
@@ -248,7 +249,7 @@ export class Store {
    */
   mirrorFileFor(collection: string, id: string, ownerRepo: string): string | null {
     const d = this.descriptor(collection)
-    const answering = this.ids(collection).get(id)
+    const answering = isRows(d) ? this.has(collection, id) && this.filePath(d, id) : this.ids(collection).get(id)
     if (!answering) return null
     if (this.repoOfFile(d, answering) === ownerRepo) return answering
     return null
@@ -266,9 +267,26 @@ export class Store {
    * env-pointed root) answers its absolute file and `repo: null` — it is never committed.
    */
   locate(collection: string, id: string): { file: string; repo: string | null } {
-    const file = this.ids(collection).get(id)
+    const d = this.descriptor(collection)
+    const file = isRows(d) ? this.has(collection, id) && fileOfRow(this.dir(d), d, id) : this.ids(collection).get(id)
     if (!file) throw new Error(`${collection}/${id}: no such record`)
-    return this.locationOf(this.descriptor(collection), file)
+    return this.locationOf(d, file)
+  }
+
+  /**
+   * Is there such a record? For a row collection the id names its file, so ONE file answers and no
+   * index is built: `get`, a reference check and the record verbs all ask this way.
+   */
+  has(collection: string, id: string): boolean {
+    const d = this.descriptor(collection)
+    if (!isRows(d)) return this.ids(collection).has(id)
+    let file: string
+    try {
+      file = fileOfRow(this.dir(d), d, id)
+    } catch {
+      return false // an id no row can have: no container, or a dotted one
+    }
+    return hasRow(d, file, id)
   }
 
   /** `locate` for a file already in hand — one row of a listing, without a second index lookup. */
@@ -477,9 +495,10 @@ export class Store {
 
   read(collection: string, id: string, opts: { computed?: boolean } = {}): { fields: Fields; file: string } {
     const d = this.descriptor(collection)
-    const file = this.ids(collection).get(id)
+    const file = isRows(d) ? fileOfRow(this.dir(d), d, id) : this.ids(collection).get(id)
     if (!file) throw new Error(`${collection}/${id}: no such record`)
-    const fields = this.fill(collection, id, parseRecord(file, d, bodyField(d)), opts)
+    const raw = isRows(d) ? readRow(d, file, id) : parseRecord(file, d, bodyField(d))
+    const fields = this.fill(collection, id, raw, opts)
     return { fields, file, descriptor: d } as { fields: Fields; file: string }
   }
 
@@ -514,13 +533,20 @@ export class Store {
 
   /**
    * list-path reader: ONE directory walk for the whole collection (review finding 2:
-   * per-id read() re-walked the dir — O(N²) lists, 46s at 3k records).
+   * per-id read() re-walked the dir — O(N²) lists, 46s at 3k records). A row collection is read file
+   * by file with no id index, in the order its records would be walked as files (`rowsOf`); `within`,
+   * a prefix of the id, skips every file no id starting with it can be in.
    */
   *readAll(
     collection: string,
-    opts: { computed?: boolean } = {}
+    opts: { computed?: boolean; within?: string } = {}
   ): Generator<{ id: string; fields: Fields; file: string }> {
     const d = this.descriptor(collection)
+    if (isRows(d)) {
+      for (const r of rowsOf(this.dir(d), d, opts.within))
+        yield { ...r, fields: this.fill(collection, r.id, r.fields, opts) }
+      return
+    }
     const bf = bodyField(d)
     for (const [id, file] of this.ids(collection)) {
       yield { id, file, fields: this.fill(collection, id, parseRecord(file, d, bf), opts) }
@@ -638,6 +664,11 @@ export class Store {
     return set(this, collection, id, changes)
   }
 
+  /** `set` for many records at once; a row collection writes each of its files once. */
+  setMany(collection: string, changes: Map<string, Fields>): { written: number } {
+    return setMany(this, collection, changes)
+  }
+
   /**
    * Where a placed record's file was at `hash`, workspace-relative — or null when the commit holds no
    * file for that id (or the collection is conventional, where today's path IS the historical one).
@@ -700,7 +731,7 @@ export class Store {
     collection: string,
     oldId: string,
     newId: string
-  ): { id: string; rewrites: number; touched?: number; skipped?: number; ambiguous?: number } {
+  ): { id: string; rewrites: number; touched?: number; skipped?: number; ambiguous?: number; rows?: number } {
     return rename(this, collection, oldId, newId)
   }
 
@@ -844,6 +875,7 @@ export class Store {
     // a write moves directories a read batch's shared walks stamped (lib/dirTreeStamps.ts): forget them on the way
     // in and out, so no key built after this write is built from stamps taken before it
     forgetTreeStamps()
+    takeWritten() // what a command publishes as its own is what it writes from here: not a caller's `writeRow`
     try {
       return withWriteLock(this, fn)
     } finally {
