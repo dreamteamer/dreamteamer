@@ -79,6 +79,28 @@ describe("history of a row", () => {
     fx.store.add(E, { name: "new", date: "2026-04-09" })
     assert.match(fx.dt("history", `${E}/2026-04/new`).stdout, /no history for ledger\/entries\/2026-04\/new/)
   })
+  test("a file past 1 MiB keeps its history: git's text is not cut at the default output buffer", () => {
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: {
+        [E]: {
+          storage: { format: "csv" },
+          ids: { from: "{{ date | date:YYYY-MM }}/{{ name | slug }}" },
+          fields: { name: { type: "string" }, date: { type: "date" }, memo: { type: "string" } },
+        },
+      },
+    })
+    const lines = ["id,created,date,memo,name"]
+    for (let i = 0; i < 12000; i++) lines.push(`r${i},,2026-03-01,${"m".repeat(80)} ${i},r${i}`)
+    fs.mkdirSync(path.dirname(file(fx, "2026-03")), { recursive: true })
+    fs.writeFileSync(file(fx, "2026-03"), `${lines.join("\n")}\n`)
+    assert.ok(fs.statSync(file(fx, "2026-03")).size > 1024 * 1024)
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "big seed"])
+    new Store(fx.ws).set(E, "2026-03/r5", { memo: "edited" })
+    fx.git(["commit", "-qam", "big edit"])
+    assert.deepEqual(subjects(fx, "2026-03/r5"), ["big edit", "big seed"])
+  })
 })
 
 describe("diff of a row", () => {

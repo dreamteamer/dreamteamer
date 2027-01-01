@@ -48,7 +48,8 @@ export function diffRows(d: Descriptor, was: string | null, now: string | null):
 /** A file's text at a revision of the repo at `cwd`, or null when that revision does not have it. */
 export function textAt(cwd: string, rev: string, repoRel: string): string | null {
   try {
-    return execFileSync("git", ["show", `${rev}:${repoRel}`], { cwd, stdio: QUIET }).toString()
+    // a row file can pass execFileSync's 1 MiB default, which fails as if the file were not there
+    return execFileSync("git", ["show", `${rev}:${repoRel}`], { cwd, stdio: QUIET, maxBuffer: 1 << 30 }).toString()
   } catch {
     return null
   }
