@@ -87,6 +87,15 @@ describe("history of a row", () => {
     assert.deepEqual(subjects(fx, "2026-04/y"), ["c1 seed"])
   })
 
+  test("a row added in the commit that removed a similar, unrelated row has that commit alone", () => {
+    const fx = seeded()
+    fx.store.rm(E, "2026-04/y")
+    fx.store.add(E, { name: "z", date: "2026-04-02", memo: "one" })
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "c7 replace"])
+    assert.deepEqual(subjects(fx, "2026-04/z"), ["c7 replace"])
+  })
+
   test("a row not committed yet has no history", () => {
     const fx = seeded()
     fx.store.add(E, { name: "new", date: "2026-04-09" })

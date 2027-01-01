@@ -6,6 +6,7 @@ import { dump } from "../../lib/yaml.ts"
 import { diffRows, textAt } from "../../store/lib/pendingRows.ts"
 import type { RowChange } from "../../store/lib/pendingRows.ts"
 import { localOf } from "../../store/lib/rowFile.ts"
+import { sameJson } from "../../record/rowsCsv.ts"
 import type { Descriptor, Fields } from "../../types.ts"
 
 type Commit = { hash: string; author: string; date: string; subject: string }
@@ -23,7 +24,7 @@ export function rowChange(d: Descriptor, cwd: string, hash: string, was: string,
  * following the file as `--follow` follows a record's), each kept only when the row's values differ on
  * its two sides — a line rewritten with no value changed (a column added) is not the row's past. The
  * commit that added the row continues, as `--follow` continues through a file's rename, with the row
- * that commit removed from the collection that shares the most values with it, at least half.
+ * that commit removed from the collection that has its `created` (or, with none, all its values).
  */
 export function rowHistory(d: Descriptor, cwd: string, dir: string, rel: string, id: string): Commit[] {
   const out: Commit[] = []
@@ -50,10 +51,8 @@ export function rowHistory(d: Descriptor, cwd: string, dir: string, rel: string,
 }
 
 function formerOf(d: Descriptor, cwd: string, dir: string, hash: string, row: Fields) {
-  const share = (was: Fields): number => {
-    const keys = new Set([...Object.keys(was), ...Object.keys(row)])
-    return [...keys].filter(k => JSON.stringify(was[k]) === JSON.stringify(row[k])).length / keys.size
-  }
+  // a rename copies the row whole, `created` included; an add stamps its own
+  const same = (was: Fields | null): boolean => (row.created ? was?.created === row.created : sameJson(was, row))
   const files = git(cwd, [
     "diff-tree",
     "--no-commit-id",
@@ -65,15 +64,14 @@ function formerOf(d: Descriptor, cwd: string, dir: string, hash: string, row: Fi
     "--",
     dir.replaceAll("\\", "/"),
   ])
-  const gone = files
+  return files
     .split("\n")
     .map(l => l.split("\t"))
     .flatMap(([, was, now = was]) =>
       (was ? diffRows(d, textAt(cwd, `${hash}~1`, was), textAt(cwd, hash, now)) : [])
-        .filter(r => r.verb === "rm")
-        .map(r => ({ id: r.id, file: was, share: share(r.was ?? {}) }))
-    )
-  return gone.filter(r => r.share >= 0.5).sort((a, b) => b.share - a.share)[0]
+        .filter(r => r.verb === "rm" && same(r.was))
+        .map(r => ({ id: r.id, file: was }))
+    )[0]
 }
 
 /** A row's changed fields in a unified diff's shape: the file, the row, a `-`/`+` line per YAML line of a field. */
