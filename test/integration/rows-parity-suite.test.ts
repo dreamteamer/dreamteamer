@@ -23,11 +23,12 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
 import { execFileSync } from "node:child_process"
-import { workspace, copyWorkspace, compileQuietly, dt, git } from "../helpers/ws.ts"
+import { workspace, copyWorkspace, compileQuietly, patchModulePkg, dt, git } from "../helpers/ws.ts"
 import type { Fixture } from "../helpers/ws.ts"
-import { dump } from "../../src/lib/yaml.ts"
+import { dump, load } from "../../src/lib/yaml.ts"
 import { Store } from "../../src/store/Store.ts"
 import { CORE_VERBS } from "../../src/coreVerbs.ts"
+import { VERB_FLAGS } from "../../src/lib/consts.ts"
 import { KNOWN_OPERATORS, SCALAR_TYPES } from "../../src/record/consts.ts"
 import * as api from "../../src/api.ts"
 import { columnsOf, decodeRows, isCanonical } from "../../src/record/rowsCsv.ts"
@@ -54,6 +55,8 @@ const INVENTORY = {
   "field-key": listIn("../../src/compile/lib/resolveFields.ts", "const FIELD_KEYS"),
   "storage-key": listIn("../../src/compile/lib/shapeErrors.ts", "const STORAGE_KEYS"),
   "extension-key": listIn("../../src/extensions/loadExtensions.ts", "const CONTRIBUTION_KEYS"),
+  // `dt get collections/<c>`: what it prints is chosen by a flag, and no other list here names one
+  "get-collection-flag": VERB_FLAGS["collections:get"],
   api: Object.keys(api),
 }
 
@@ -140,11 +143,16 @@ const visits = (format: string) => ({
 
 // The extension, installed in both twins. It reads the store through the API it is activated with:
 // `check` a warning on every cleared entry and a violation on one named "flagged row", `next` a note
-// with two of the row's values, `doctor` a row counting the entries.
+// with two of the row's values, `doctor` a row counting the entries, `analyze` a note naming the entries'
+// authored fields, from the draft's descriptors and from its parsed source.
 const EXTENSION = `
 export default function activate(dt) {
 	const entries = ws => [...new dt.Store(ws).readAll(${JSON.stringify(E)})];
 	return {
+		analyze(draft) {
+			const seen = d => Object.keys(d.fields ?? {}).slice(0, 3).join(",");
+			return { notes: ["analyze saw " + seen(draft.descriptors.get(${JSON.stringify(E)})) + " | " + seen(draft.parse("collections/" + ${JSON.stringify(E)} + ".collection.yaml"))] };
+		},
 		check({ ws }) {
 			const out = [];
 			for (const r of entries(ws)) {
@@ -388,6 +396,25 @@ function blankMirror(w: Fixture, collection: string, id: string, field: string) 
     fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(new RegExp(`^${field}:\\n(  - .*\\n)+`, "m"), ""))
   }
 }
+/** Rewrite the source of `collection`, without compiling. */
+function editDescriptor(w: Fixture, collection: string, fn: (src: string) => string) {
+  const file = path.join(w.root, "modules", "default", "collections", `${collection}.collection.yaml`)
+  fs.writeFileSync(file, fn(fs.readFileSync(file, "utf8")))
+}
+/** A command bound to the entries, with the conditions the short view prints. */
+function bindCommand(w: Fixture) {
+  const own = path.join(w.root, "modules", "default")
+  for (const k of ["commands", "command-bindings"]) fs.mkdirSync(path.join(own, k), { recursive: true })
+  fs.writeFileSync(
+    path.join(own, "commands", "clear.command.md"),
+    "---\nname: clear\ndescription: clear an entry\n---\n\nClear it.\n"
+  )
+  fs.writeFileSync(
+    path.join(own, "command-bindings", "clear--entries.command-binding.yaml"),
+    `command: commands/clear\ncollection: collections/${E}\nscope: record\navailable_when:\n  status:\n    _eq: open\n`
+  )
+  assert.equal(compileQuietly({ root: w.root, pkg: w.ws.pkg }).code, 0)
+}
 /** Declare `collection` in the other format and compile, leaving its records where they are. */
 function flipFormat(w: Fixture, collection: string) {
   const file = path.join(w.root, "modules", "default", "collections", `${collection}.collection.yaml`)
@@ -456,7 +483,16 @@ add("get-inverse-on-yaml", ["get", "people/person-a", "--json"])
 add("get-inverse-on-md", ["get", "docs/memo", "--json"])
 add("get-inverse-on-row", ["get", `${P}/2026-03/p-mar`, "--json"])
 add("status", ["status"], { pre: [ADD9, SET2], says: /pending/ })
-add("compile", ["compile"])
+add("compile", ["compile"], { says: /analyze saw name,date,at \| name,date,at/ })
+add("compile-capital-use-when", ["compile"], {
+  setup: w => editDescriptor(w, E, src => `use_when: Writing one down.\n${src}`),
+  says: /collection ledger\/entries: use_when starts with a capital \("Writing …"\)/,
+})
+for (const other of ["json", "module=default"])
+  add(`get-collection-full-with-${other.split("=")[0]}`, ["get", `collections/${E}`, "--full", `--${other}`], {
+    refuses: true,
+    says: /--full prints the compiled file as it is/,
+  })
 add("doctor", ["doctor"], { says: /entries {2}8 rows, 4 ok/ })
 add("check-clean", ["check"], { says: /cleared at 20\.50.*\n(.*\n)*.*0 violations/ })
 add("check-extension-violation", ["check"], {
@@ -797,7 +833,16 @@ const CLASS: Record<string, Record<string, Class>> = {
       "month-by-instant-between",
       "owner:module-list"
     ),
-    get: S("same", "get", "get-by-path-id", "get-inverse-on-row", "get-inverse-on-yaml", "get-inverse-on-md"),
+    get: S(
+      "same",
+      "get",
+      "get-by-path-id",
+      "get-inverse-on-row",
+      "get-inverse-on-yaml",
+      "get-inverse-on-md",
+      "get-collection",
+      "get-collection-add-line"
+    ),
     values: S("same", "values", "values-limit"),
     next: S("same", "next", "next-json"),
     resolve: S("same", "resolve"),
@@ -826,7 +871,7 @@ const CLASS: Record<string, Record<string, Class>> = {
     check: S("same", "check-clean", "check-extension-violation", "exports-check"),
     exports: S("same", "exports"),
     status: S("same", "status"),
-    compile: S("same", "compile"),
+    compile: S("same", "compile", "compile-capital-use-when", "agent-files"),
     doctor: S("same", "doctor"),
     fmt: NA("formats descriptor and mixin sources; reads no record"),
     relocate: S("same", "relocate-format", "relocate-format-then-check"),
@@ -906,6 +951,11 @@ const CLASS: Record<string, Record<string, Class>> = {
     max_bytes: S("refused", "compile:max-bytes"),
     owner: S("same", "owner:module-add", "owner:module-list", "owner:module-commit"),
   },
+  "get-collection-flag": {
+    full: S("same", "get-collection-full", "get-collection-full-with-json", "get-collection-full-with-module"),
+    json: S("same", "get-collection-json"),
+    module: S("same", "get-collection-module"),
+  },
   "extension-key": Object.fromEntries(
     INVENTORY["extension-key"].map(k => [
       k,
@@ -915,7 +965,9 @@ const CLASS: Record<string, Record<string, Class>> = {
           ? S("same", "next", "next-json", "api:contributedNotes")
           : k === "doctor"
             ? S("same", "doctor")
-            : NA("contributes commands, sources, harness files or setup; reads no record itself"),
+            : k === "analyze"
+              ? S("same", "compile")
+              : NA("contributes commands, sources, harness files or setup; reads no record itself"),
     ])
   ),
 }
@@ -935,6 +987,7 @@ const API: Record<string, Class> = {
   storageOf: S("same", "list"),
   storedFieldsOf: S("same", "list"),
   fieldsOf: S("same", "list"),
+  authoredFieldsOf: S("same", "api:authoredFieldsOf", "get-collection-json"),
   jsonSchemaOf: S("same", "key:pattern"),
   requiredOf: S("same", "key:required"),
   targetsOf: S("same", "relations"),
@@ -1124,7 +1177,75 @@ const sameOn = (fn: (w: Fixture) => unknown | Promise<unknown>) => async (): Pro
 }
 /** What the one-record-per-file functions say on a row collection: which exports read and write a row. */
 const ROW_EXPORTS = /many to a file: read a row with readRow and write one with writeRow/
+/** What `dt get collections/<c>` prints, the one line that says the storage format taken out. */
+const described = (w: Fixture, c: string, ...flags: string[]): string => {
+  const r = w.dt("get", `collections/${c}`, ...flags)
+  assert.equal(r.code, 0, r.stderr)
+  const found = r.stdout.match(/^\s*"?format"?: "?(csv|yaml)"?,?$/gm) ?? []
+  assert.deepEqual(found.length, 1, `${c} ${flags.join(" ")}: one storage format in ${r.stdout}`)
+  return r.stdout.replace(found[0], "")
+}
+const KEPT_AS_ROWS = [E, P, "ledger/stamps", "ledger/scraps", V]
 const SPECIAL: Record<string, () => Promise<Special>> = {
+  // the short view, whole, of every twin collection, one with a bound command
+  "get-collection": sameOn(w => {
+    bindCommand(w)
+    const out = KEPT_AS_ROWS.map(c => described(w, c))
+    const v = load<Record<string, any>>(out[0])
+    assert.deepEqual(Object.keys(v).slice(-5), ["storage", "add", "fields", "read_only", "commands"])
+    assert.equal(v.commands[0].command, "/clear")
+    assert.equal(v.fields.owner.type, "people")
+    return out
+  }),
+  // and its `add` line, run as printed with a value in each blank, adds the record
+  "get-collection-add-line": sameOn(w => {
+    const line = load<{ add: string }>(w.dt("get", `collections/${E}`).stdout).add
+    const value = { name: "From the line", date: "2026-08-02", amount: "3.00", papers: `${P}/2026-03/p-mar` }
+    const argv = line.match(/"[^"]*"|\S+/g).map(a => a.replace(/^"?<(\w+)>"?$/, (_, k) => value[k] ?? assert.fail(a)))
+    assert.equal(argv.shift(), "dt")
+    const r = w.dt(...argv)
+    assert.equal(r.code, 0, r.stderr)
+    return { line, added: new Store({ root: w.root }).read(E, "2026-08/from-the-line").fields }
+  }),
+  "get-collection-full": sameOn(w => {
+    const out = KEPT_AS_ROWS.map(c => described(w, c, "--full"))
+    const d = load<Record<string, any>>(out[0])
+    assert.equal("fields" in d, false, "the file holds its fields once")
+    assert.deepEqual(d.compiled.injected, ["id", "created", "last_modified"])
+    return out
+  }),
+  "get-collection-json": sameOn(w => {
+    const out = KEPT_AS_ROWS.map(c => described(w, c, "--json"))
+    const listed = JSON.parse(w.dt("list", "collections", "--json").stdout).find(r => r.name === E)
+    assert.deepEqual(Object.keys(JSON.parse(out[0]).fields), Object.keys(collections("yaml")[E].fields))
+    return [...out, listed.fields]
+  }),
+  // one module's source, which is a question only where two contribute
+  "get-collection-module": sameOn(w => {
+    const file = path.join(w.root, "modules", "default", "collections", `${V}.collection.yaml`)
+    fs.writeFileSync(file, dump({ name: V, overlay: true, fields: { guide: { type: "string" } } }))
+    patchModulePkg(w.root, "default", { dependencies: ["keeper"] })
+    assert.equal(compileQuietly({ root: w.root, pkg: w.ws.pkg }).code, 0)
+    const own = described(w, V, "--module", "keeper")
+    assert.doesNotMatch(own, /guide/)
+    assert.match(described(w, V), /guide/)
+    return own
+  }),
+  "api:authoredFieldsOf": sameOn(w =>
+    KEPT_AS_ROWS.map(c => {
+      const d = new Store({ root: w.root }).descriptor(c)
+      const authored = c === V ? visits("yaml").fields : collections("yaml")[c].fields
+      assert.deepEqual(api.authoredFieldsOf(d), authored, `${c}: what the author wrote`)
+      return Object.entries(api.authoredFieldsOf(d))
+    })
+  ),
+  // what a session loads: the listing, the no-records line and the pointer to `dt get collections/<name>`
+  "agent-files": sameOn(w => {
+    assert.equal(w.dt("compile").code, 0)
+    const files = ["CLAUDE.md", "AGENTS.md", "GEMINI.md"].map(f => fs.readFileSync(path.join(w.root, f), "utf8"))
+    for (const t of files) assert.match(t, /`dt get collections\/<name>`[^]*ledger\/entries/)
+    return files
+  }),
   "compile:folder": compiles(
     (c, r) => r && (c[E].storage = { ...c[E].storage, shape: "folder", entry: "index.csv" }),
     /a row has no folder/
