@@ -14,6 +14,8 @@ import { storageOf } from "../record/storageOf.ts"
 import type { Relation } from "../record/types.ts"
 import type { Row } from "./types.ts"
 import type { Descriptors } from "../types.ts"
+import { isRows } from "../store/lib/rowFile.ts"
+import { pendingRefusal, pendingRows } from "../store/lib/pendingRows.ts"
 
 interface SampledRow extends Row {
   cwd: string
@@ -131,6 +133,9 @@ function edgesOf(fields: Record<string, unknown> | null | undefined, edges: [str
 function readState(store: Store, rels: Relation[], row: SampledRow | undefined, head: () => string | null): State {
   const edges = row ? relationEdges(rels, row.collection) : []
   if (!edges.length) return { row, was: NO_EDGES, now: NO_EDGES, headText: null }
+  // a row carries both of its versions, read from its file at HEAD and on disk
+  if (row.fields)
+    return { row, was: edgesOf(row.fields.was, edges), now: edgesOf(row.fields.now, edges), headText: null }
   // A THUNK, not a value: the short-circuit above is what makes a row in a collection with no
   // relations free, and it can only stay free if nothing has been read to reach it.
   const headText = head()
@@ -276,7 +281,8 @@ function edgeReader(store: Store, rels: Relation[], sampled: { cwd: string; rows
       const row = rows.get(ref)
       // readState's own two short-circuits, applied BEFORE the batch is built rather than after:
       // a row whose collection has no relations is never read, and neither is one already answered.
-      if (!row || cache.has(ref) || heads.has(ref) || !relationEdges(rels, row.collection).length) continue
+      if (!row || row.fields || cache.has(ref) || heads.has(ref) || !relationEdges(rels, row.collection).length)
+        continue
       if (!byRepo.has(row.cwd)) byRepo.set(row.cwd, [])
       byRepo.get(row.cwd).push(ref)
     }
@@ -456,8 +462,9 @@ function detached(cwd: string): boolean {
  * WORKSPACE-relative ones, so every path is re-prefixed before matching. Skip this and every
  * module-owned path maps to null — dt commit would commit nothing and report success.
  */
-function sample(root: string, repo: string, dirs: string[], descriptors: Descriptors): { cwd: string; rows: Row[] } {
-  const cwd = path.resolve(root, repo)
+function sample(store: Store, repo: string, dirs: string[]): { cwd: string; rows: Row[] } {
+  const descriptors = store.descriptors
+  const cwd = path.resolve(store.root, repo)
   const prefix = repo === "." ? "" : `${repo}/`
   const relDirs = dirs.map(d => (prefix && d.startsWith(prefix) ? d.slice(prefix.length) : d))
   // `-uall` is load-bearing: by default porcelain COLLAPSES an untracked directory to a single
@@ -481,6 +488,12 @@ function sample(root: string, repo: string, dirs: string[], descriptors: Descrip
     const fromRel = status === "R" || status === "C" ? chunks[++i] : null
     const rec = pathToRecord(descriptors, prefix + repoRel)
     if (!rec) continue
+    // a row file is one record per row that differs between HEAD and disk, each with the file's path
+    if (isRows(descriptors.get(rec.collection))) {
+      for (const { collection, id, verb, was, now } of pendingRows(store, repoRel, repo))
+        rows.push({ repoRel, fromRel: null, collection, id, verb, fields: { was, now } })
+      continue
+    }
     // ⚠ `M` MEANS `set` FOR EVERY CODEC BUT ONE. `set` is the single verb the store refuses on a
     // `format: binary` record — its bytes ARE the record, and the refusal's own message says to use
     // `add --from … --force` instead — so a forced replacement was published under the name of
@@ -491,6 +504,33 @@ function sample(root: string, repo: string, dirs: string[], descriptors: Descrip
     rows.push({ repoRel, fromRel, ...rec, verb })
   }
   return { cwd, rows }
+}
+
+/**
+ * A row renamed is a `rm` of its old id and an `add` of its new one holding the same fields, and the
+ * records whose only change is that reference, rewritten. Naming the new id names them all: they are one
+ * change, and the row-file refusal would otherwise refuse the rename over its own old row.
+ */
+function followRenames(targets: Targets, sampled: { cwd: string; rows: Row[] }[]): void {
+  const all = sampled.flatMap(({ cwd, rows }) => rows.map(r => ({ ...r, cwd })))
+  const text = (r: SampledRow, side: "was" | "now"): string | null =>
+    r.fields
+      ? JSON.stringify(r.fields[side])
+      : side === "was"
+        ? headText(r)
+        : fs.readFileSync(path.resolve(r.cwd, r.repoRel), "utf8")
+  for (const [ref, { collection }] of [...targets.records]) {
+    const now = all.find(r => r.fields && r.verb === "add" && `${r.collection}/${r.id}` === ref)
+    const same = (r: SampledRow): boolean =>
+      r.verb === "rm" && r.collection === collection && text(r, "was") === text(now, "now")
+    const old = now && all.find(r => r.fields && same(r))
+    if (!old) continue
+    const from = `${collection}/${old.id}`
+    targets.records.set(from, old)
+    for (const r of all)
+      if (r.verb === "set" && text(r, "was")?.replaceAll(from, ref) === text(r, "now"))
+        targets.records.set(`${r.collection}/${r.id}`, r)
+  }
 }
 
 /**
@@ -575,6 +615,9 @@ function commitPlan(store: Store, { only = [], message, dryRun = false }: Commit
   // leftover warning below has no rows to find them in. One hop is all that reaches.
   for (const c of targets.whole) hop(c)
   for (const p of partners) targets.scope.push(p)
+  // a row's rename rewrote references in any collection, so a commit naming a row samples them all (followRenames)
+  if ([...targets.records.values()].some(r => isRows(store.descriptors.get(r.collection))))
+    for (const d of store.descriptors.values()) if (!storageOf(d).external) targets.scope.push(d.name)
   const byRepo = scopeByRepo(store.descriptors, targets.scope)
   // ⚠ Sample every repo FIRST, then check the references, then plan, then commit. The
   // unknown-reference test below can only be answered once every repo has been sampled — a record
@@ -585,7 +628,7 @@ function commitPlan(store: Store, { only = [], message, dryRun = false }: Commit
     // A repo folder that does not exist has nothing pending; spawning git there would throw ENOENT
     // out of the whole verb.
     if (repo !== "." && !fs.existsSync(path.resolve(store.root, repo))) continue
-    const { cwd, rows } = sample(store.root, repo, dirs, store.descriptors)
+    const { cwd, rows } = sample(store, repo, dirs)
     sampled.push({ repo, cwd, rows })
   }
   const matched = new Set<string>()
@@ -597,8 +640,20 @@ function commitPlan(store: Store, { only = [], message, dryRun = false }: Commit
   // Before the sweep, so a mistyped id is still answered as a mistyped id rather than as an empty
   // plan that looks like "nothing pending" — the one report that looks like success.
   assertResolvable(store, targets.records, matched)
+  followRenames(targets, sampled)
   const reader = edgeReader(store, rels, sampled)
   const sweep = targets.scoped ? planSweep(targets, reader) : new Set<string>()
+  const refOf = (r: Row): string => `${r.collection}/${r.id}`
+  const picked = (r: Row): boolean =>
+    !targets.scoped || targets.records.has(refOf(r)) || targets.whole.has(r.collection) || sweep.has(refOf(r))
+  // A row file is published whole: when one this commit stages holds a pending row it does not name,
+  // the commit is refused before anything is staged in any repo. A file record is one file, so never.
+  for (const { rows } of sampled) {
+    const files = new Set(rows.filter(picked).map(r => r.repoRel))
+    const left = rows.filter(r => files.has(r.repoRel) && !picked(r))
+    if (left.length)
+      throw pendingRefusal(left[0].repoRel, left.map(refOf), [...targets.records.keys()], "Nothing was staged.")
+  }
   const results: CommitResult[] = []
   // ⚠ ONE COMMIT PER REPO, AND NOT ATOMIC ACROSS THEM — git has no transaction spanning clones.
   // What the verb owes instead is an honest report: a repo whose commit fails has its index reset
@@ -612,12 +667,7 @@ function commitPlan(store: Store, { only = [], message, dryRun = false }: Commit
     // indistinguishable from one the store wrote. Narrowing happens HERE, on the sampled rows, so
     // `dt commit <collection>/<id>` publishes that record and leaves a sibling written by another
     // session exactly as pending as it found it.
-    const rows = !targets.scoped
-      ? all
-      : all.filter(r => {
-          const ref = `${r.collection}/${r.id}`
-          return targets.records.has(ref) || targets.whole.has(r.collection) || sweep.has(ref)
-        })
+    const rows = all.filter(picked).map(({ fields: _, ...r }) => r) // a row's fields are never printed
     if (!rows.length) continue
     const blocked = inProgress(cwd)
     if (blocked) {
@@ -637,7 +687,7 @@ function commitPlan(store: Store, { only = [], message, dryRun = false }: Commit
       continue
     }
     if (!dryRun) {
-      const paths = rows.map(r => r.repoRel)
+      const paths = [...new Set(rows.map(r => r.repoRel))] // several rows, one file
       // A rename only reports as `R` once it is STAGED, so its old path is in neither the
       // worktree nor the index and `git add` refuses it ("did not match any files"). It needs
       // no adding — only naming, so the partial commit below carries the deletion half too.

@@ -5,6 +5,10 @@ import { commitArg } from "../lib/git/commitArg.ts"
 import { pathToRecord } from "../record/pathToRecord.ts"
 import { storageOf } from "../record/storageOf.ts"
 import type { Descriptors } from "../types.ts"
+import { isRows } from "../store/lib/rowFile.ts"
+import { diffRows, textAt } from "../store/lib/pendingRows.ts"
+
+const EVENT = { add: "item-added", set: "item-updated", rm: "item-removed" } as const
 
 interface RecordEvent {
   type: EventType
@@ -52,7 +56,8 @@ export function deriveEvents(root: string, descriptors: Descriptors, from: strin
     } catch {
       continue
     }
-    events.push(...parseNameStatus(out, prefix, descriptors, repo))
+    const revs = { cwd, from: fromSha, to }
+    events.push(...parseNameStatus(out, prefix, descriptors, repo, revs))
   }
   return events
 }
@@ -101,12 +106,23 @@ function shaAt(cwd: string, when: string): string | null {
  * matches nothing and the repo silently contributes zero events. Note the -z layout: unlike
  * `status --porcelain -z`, the status letter and the path are SEPARATE NUL-terminated chunks.
  */
-function parseNameStatus(out: string, prefix: string, descriptors: Descriptors, repo: string): RecordEvent[] {
+function parseNameStatus(
+  out: string,
+  prefix: string,
+  descriptors: Descriptors,
+  repo: string,
+  revs: { cwd: string; from: string; to: string }
+): RecordEvent[] {
   const parts = out.split("\0").filter(s => s.length > 0)
   const events: RecordEvent[] = []
   const push = (type: EventType, relPath: string): void => {
     const rec = pathToRecord(descriptors, relPath)
-    if (rec) events.push({ type, ...rec, path: relPath, repo })
+    const d = rec && descriptors.get(rec.collection)
+    if (!rec || !isRows(d)) return void (rec && events.push({ type, ...rec, path: relPath, repo }))
+    // a row file: one event per row that differs between its two versions
+    const at = (rev: string) => textAt(revs.cwd, rev, relPath.slice(prefix.length))
+    for (const r of diffRows(d, at(revs.from), at(revs.to)))
+      events.push({ type: EVENT[r.verb], collection: d.name, id: `${rec.id}/${r.id}`, path: relPath, repo })
   }
   for (let i = 0; i < parts.length;) {
     const status = parts[i++]

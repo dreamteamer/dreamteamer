@@ -1,11 +1,12 @@
-import { idFromRecordPath } from "./idFromRecordPath.ts"
+import { recordIdOf } from "./idFromRecordPath.ts"
 import { placedChildAt } from "./lib/placedChildAt.ts"
 import { storageOf } from "./storageOf.ts"
 import type { Descriptor, Descriptors } from "../types.ts"
 
 /**
  * map a workspace-relative path to {collection, id} via storage.path longest-prefix
- * match + suffix/format (file shape) or entry (folder shape). non-records → null.
+ * match + suffix/format (file shape) or entry (folder shape). non-records → null. A row file maps to
+ * its container: which rows changed is read from the file (`pendingRows`, `diffRows`).
  */
 export function pathToRecord(descriptors: Descriptors, relPath: string): { collection: string; id: string } | null {
   let best: { d: Descriptor; base: string } | null = null // the longest root
@@ -30,6 +31,7 @@ export function pathToRecord(descriptors: Descriptors, relPath: string): { colle
       return { collection: d.name, id: rest.slice(0, -(entry.length + 1)) }
     return placedChildAt(descriptors, d.name, rest)
   }
-  const id = idFromRecordPath(d, rest)
+  // for a row collection the id of the FILE, its container: the rows in it are read by the caller
+  const id = recordIdOf(d, rest)
   return id === null ? null : { collection: d.name, id }
 }

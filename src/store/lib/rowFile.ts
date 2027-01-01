@@ -102,7 +102,8 @@ function drop(file: string): void {
   cache.delete(file)
 }
 
-function readText(file: string): string {
+/** A row file's text, counted in `rowStats`. */
+export function readText(file: string): string {
   const text = fs.readFileSync(file, "utf8")
   stats.opens++
   stats.bytes += Buffer.byteLength(text)
@@ -216,6 +217,18 @@ function replaceFile(file: string, text: string): void {
   drop(file)
 }
 
+const written = new Map<string, Set<string>>()
+
+/**
+ * The rows this process wrote, by file and local id, since the last call — and forget them. A write that
+ * commits itself publishes these, and no other pending row of their files (`refusePendingRows`).
+ */
+export function takeWritten(): Map<string, Set<string>> {
+  const out = new Map(written)
+  written.clear()
+  return out
+}
+
 /** Every row file under the folder `dir`, none of them read. */
 export const rowFilesIn = (dir: string, d: Descriptor): string[] =>
   fs.existsSync(dir) ? [...walk(dir)].filter(f => f.endsWith(`.${storageOf(d).suffix}.csv`)) : []
@@ -227,7 +240,13 @@ export const rowFilesIn = (dir: string, d: Descriptor): string[] =>
  */
 function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => CsvRow[], readAs = d): Undo {
   const previous = fs.existsSync(file) ? decodeFile(readAs, file) : null
-  const text = encodeRows(columnsOf(d), fn(previous ? previous.rows : []))
+  const rows = fn(previous ? previous.rows : [])
+  const text = encodeRows(columnsOf(d), rows)
+  // the rows this write changed, for the check of a write that commits itself (`takeWritten`)
+  const was = new Map(previous?.rows.map(r => [r.id, JSON.stringify(r.fields)]))
+  const mine = written.get(path.resolve(file)) ?? new Set<string>()
+  for (const r of rows) if (was.get(r.id) !== JSON.stringify(r.fields) || !was.delete(r.id)) mine.add(r.id)
+  written.set(path.resolve(file), new Set([...mine, ...was.keys()]))
   fs.mkdirSync(path.dirname(file), { recursive: true })
   replaceFile(file, text)
   return () => {

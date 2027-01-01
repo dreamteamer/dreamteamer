@@ -1,6 +1,7 @@
 import { Store } from "../../store/Store.ts"
 import { isRows, readRows, rewriteRows, rowFilesIn } from "../../store/lib/rowFile.ts"
 import { columnsOf } from "../../record/rowsCsv.ts"
+import { refusePendingRows } from "../../store/lib/pendingRows.ts"
 import type { Fields, Workspace } from "../../types.ts"
 
 /**
@@ -27,9 +28,13 @@ export function rewriteRowFiles(
     if (m) out.records++
     return m ?? f
   }
+  const files = rowFilesIn(store.dir(before), before).filter(
+    file => !same || [...readRows(before, file).values()].some(f => map(structuredClone(f)))
+  )
+  // the verb commits what it writes, and a row file is published whole: one holding a pending row is refused
+  refusePendingRows(store, files, "Nothing was written.")
   try {
-    for (const file of rowFilesIn(store.dir(before), before)) {
-      if (same && ![...readRows(before, file).values()].some(f => map(structuredClone(f)))) continue
+    for (const file of files) {
       undos.push(rewriteRows(d, file, next, before))
       out.files.push(file)
     }
