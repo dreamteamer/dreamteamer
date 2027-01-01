@@ -208,6 +208,13 @@ describe("single-row writes", () => {
 })
 
 describe("ids on add", () => {
+  test("dt add names the new row's id after its file: the file name alone does not spell it", () => {
+    const fx = full()
+    const r = fx.dt("add", E, "--name", "Fresh Row", "--date", "2026-09-04", "--amount", "1.00")
+    assert.equal(r.code, 0, r.stderr)
+    assert.match(r.stdout, new RegExp(`data/${E}/2026-09\\.entry\\.csv — ${E}/2026-09/fresh-row$`, "m"))
+  })
+
   test("an id that names no file is refused with the id rule, and nothing is written", () => {
     const fx = full()
     assert.throws(

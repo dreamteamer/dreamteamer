@@ -15,6 +15,7 @@ import { coerceArrays } from "./lib/coerceArrays.ts"
 import { stripMeta } from "../lib/stripMeta.ts"
 import { pairs } from "../lib/pairs.ts"
 import { landedIn } from "./lib/landedIn.ts"
+import { isRows } from "../store/lib/rowFile.ts"
 import { sortRows } from "./lib/sortRows.ts"
 import { keyBetween } from "./lib/keyBetween.ts"
 import { placementKey } from "./lib/placementKey.ts"
@@ -148,7 +149,8 @@ export function recordsCommand(
           `⚠ ${k} is deprecated on ${collection} — it still validates, and nothing draws it. Check the collection's description for what replaced it.`
         )
       if (flags.json) emit(JSON.stringify({ id, path: rel(ws.root, file), ...(idFallback ? { idFallback } : {}) }))
-      else console.log(`✔ ${at}${rel(ws.root, file)}`)
+      // a file's path spells its id; a row file's names only its container, so the row's id is said too
+      else console.log(`✔ ${at}${rel(ws.root, file)}${isRows(d) ? ` — ${collection}/${id}` : ""}`)
       // ⚠ SAY IT, EVERY TIME. The id was derived from a hash because the value it is generated
       // from carries no a-z0-9 — the write succeeded and the record is fine, but the id is
       // unreadable and unguessable, and nobody finds that out until they try to type it. By

@@ -22,6 +22,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
+import { execFileSync } from "node:child_process"
 import { workspace, copyWorkspace, compileQuietly, dt, git } from "../helpers/ws.ts"
 import type { Fixture } from "../helpers/ws.ts"
 import { dump } from "../../src/lib/yaml.ts"
@@ -185,7 +186,17 @@ function writeKeeper(root: string, format: string): void {
   git(mod, ["config", "user.email", "test@example.invalid"])
   git(mod, ["config", "user.name", "dreamteamer test"])
   git(mod, ["add", "-A"])
-  git(mod, ["commit", "-qm", "keeper"])
+  seedCommit(mod, "keeper")
+}
+/**
+ * A commit in the module's own repository, dated well before the workspace's: `changes --since <sha>`
+ * reads another repository from the sha's DATE, and two commits in one second would make the twins'
+ * answers depend on the clock.
+ */
+const seedCommit = (cwd: string, msg: string): void => {
+  const at = "2026-01-01T00:00:00+00:00"
+  const env = { ...process.env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at }
+  execFileSync("git", ["commit", "-qm", msg], { cwd, env, stdio: "ignore" })
 }
 const EXPORTS_FILE = "dreamteamer-exports.json"
 function build(format: string): Fixture {
@@ -264,7 +275,7 @@ function seed(fx: Fixture) {
   fx.git(["add", "-A"])
   fx.git(["commit", "-qm", "seed"])
   git(path.join(fx.root, "modules", "keeper"), ["add", "-A"])
-  git(path.join(fx.root, "modules", "keeper"), ["commit", "-qm", "seed"])
+  seedCommit(path.join(fx.root, "modules", "keeper"), "seed")
 }
 const base = { yaml: null as Fixture | null, csv: null as Fixture | null }
 const twins = (): { y: Fixture; c: Fixture } => {
@@ -303,6 +314,8 @@ const norm = (s: string) => {
       t
         // a refusal lists who references a record: files by their path, rows by their id (plan A8)
         .replace(/^(\s+)(?:ledger|visits)\/\S+$/gm, "$1<file>")
+        // `add` prints where the record went: a file's path spells its id, a row's file is followed by it
+        .replace(/<file> — (?:ledger|visits)\/\S+/g, "<file>")
         // a rewrite counts the records it changed: files, or files and rows
         .replace(/(\d+) file\(s\) and (\d+) row\(s\)/g, (_, a, b) => `${Number(a) + Number(b)} file(s)`)
         .replace(/across (\d+) row\(s\)/g, "across $1 file(s)")
