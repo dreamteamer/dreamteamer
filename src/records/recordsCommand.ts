@@ -15,6 +15,7 @@ import { coerceArrays } from "./lib/coerceArrays.ts"
 import { stripMeta } from "../lib/stripMeta.ts"
 import { pairs } from "../lib/pairs.ts"
 import { landedIn } from "./lib/landedIn.ts"
+import { isRows } from "../store/lib/rowFile.ts"
 import { sortRows } from "./lib/sortRows.ts"
 import { keyBetween } from "./lib/keyBetween.ts"
 import { placementKey } from "./lib/placementKey.ts"
@@ -148,7 +149,8 @@ export function recordsCommand(
           `⚠ ${k} is deprecated on ${collection} — it still validates, and nothing draws it. Check the collection's description for what replaced it.`
         )
       if (flags.json) emit(JSON.stringify({ id, path: rel(ws.root, file), ...(idFallback ? { idFallback } : {}) }))
-      else console.log(`✔ ${at}${rel(ws.root, file)}`)
+      // a file's path spells its id; a row file's names only its container, so the row's id is said too
+      else console.log(`✔ ${at}${rel(ws.root, file)}${isRows(d) ? ` — ${collection}/${id}` : ""}`)
       // ⚠ SAY IT, EVERY TIME. The id was derived from a hash because the value it is generated
       // from carries no a-z0-9 — the write succeeded and the record is fine, but the id is
       // unreadable and unguessable, and nobody finds that out until they try to type it. By
@@ -170,7 +172,7 @@ export function recordsCommand(
       const changes = coerceArrays(d, pairs(pos.slice(1)))
       Object.assign(changes, coerceArrays(d, stripMeta(flags)))
       if (!Object.keys(changes).length) throw new Error("nothing to set — pass key=value pairs or --key value flags")
-      const where = store.ids(collection).has(id) ? store.locate(collection, id) : null // a missing id is store.set's to refuse
+      const where = store.has(collection, id) ? store.locate(collection, id) : null // a missing id is store.set's to refuse
       store.set(collection, id, changes)
       if (flags.json) emit(JSON.stringify({ id, ...(where ? whereKeys(where) : {}) }))
       else console.log(`✔ ${at}updated${landedIn(where)}`)
@@ -199,13 +201,13 @@ export function recordsCommand(
         // Idempotent: a record that already carries a key keeps it, so --init can be re-run after
         // adding records without disturbing an order the operator set by hand.
         let prev = rows.filter(r => r.key).pop()?.key ?? null
-        let written = 0
+        const placed = new Map<string, Record<string, unknown>>()
         for (const r of rows) {
           if (r.key) continue
           prev = keyBetween(prev, null)
-          store.set(collection, r.id, { [field]: prev })
-          written++
+          placed.set(r.id, { [field]: prev })
         }
+        const written = store.setMany(collection, placed).written // a row collection writes each file once
         if (flags.json) emit(JSON.stringify({ placed: written }))
         else console.log(written ? `✔ placed ${written} record(s) in ${field}` : "✔ nothing to place")
         return 0
@@ -221,10 +223,10 @@ export function recordsCommand(
       const id = need(pos, 0, "id")
       if (flags["dry-run"])
         return dryRunPlan(`rm ${collection}/${id}`, {
-          records: store.ids(collection).has(id) ? 1 : 0,
+          records: store.has(collection, id) ? 1 : 0,
           refs: store.findInboundRefs(`${collection}/${id}`).length,
         })
-      const where = store.ids(collection).has(id) ? store.locate(collection, id) : null // a missing id is store.rm's to refuse
+      const where = store.has(collection, id) ? store.locate(collection, id) : null // a missing id is store.rm's to refuse
       const { inboundIgnored } = store.rm(collection, id, { force: !!flags.force })
       if (flags.json) emit(JSON.stringify({ id, removed: true, inboundIgnored }))
       else
@@ -240,7 +242,9 @@ export function recordsCommand(
         return 0
       }
       console.log(`✔ ${at}renamed ${collection}/${need(pos, 0, "old id")} → ${collection}/${out.id}`)
-      if (out.touched) console.log(`✔ rewrote ${out.rewrites} inbound reference(s) across ${out.touched} file(s)`)
+      // a row file holds many records: the rows rewritten in one are counted as rows, not as a file
+      const across = [out.touched && `${out.touched} file(s)`, out.rows && `${out.rows} row(s)`].filter(Boolean)
+      if (across.length) console.log(`✔ rewrote ${out.rewrites} inbound reference(s) across ${across.join(" and ")}`)
       return 0
     }
     // `dreamteamer values meetings status` — the vocabulary a field ACTUALLY uses, so a filter

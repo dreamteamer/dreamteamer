@@ -1,11 +1,11 @@
 {
-	"measured": "2026-11-18",
+	"measured": "2026-12-31",
 	"note": "Budgets are ceilings with ~10% headroom. Raising one is a deliberate act — do it in the same commit as the growth, and say why in the message.",
 	"code": {
-		"total": 21915,
-		"comments": 5755,
-		"decisions": 5443,
-		"files": 452
+		"total": 24013,
+		"comments": 6258,
+		"decisions": 5991,
+		"files": 467
 	},
 	"surface": {
 		"collections": 10,
@@ -13,21 +13,22 @@
 		"skills": 1,
 		"agents": 1,
 		"ui-views": 0,
-		"commands": 0
+		"commands": 3,
+		"command-bindings": 3
 	},
 	"prose": {
-		"skill-lines": 4173,
-		"system-lines": 4679
+		"skill-lines": 4216,
+		"system-lines": 4925
 	},
 	"budgets": {
-		"code.total": 24107,
-		"code.decisions": 5988,
+		"code.total": 25450,
+		"code.decisions": 6350,
 		"surface.collections": 10,
 		"surface.skills": 1,
 		"surface.agents": 1,
 		"surface.commands": 3,
 		"surface.command-bindings": 3,
-		"prose.skill-lines": 4591
+		"prose.skill-lines": 4638
 	},
 	"formatting": "code.total is counted on Prettier-formatted source (.prettierrc) since 2026-11-13: the reformat alone multiplied it by 1.499 (11251 -> 16863 on identical code), so the budget was scaled by that factor (11975 -> 17949) and keeps the same headroom. No other budget moved."
 }

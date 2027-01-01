@@ -10,6 +10,8 @@ import { placementOf } from "../record/placement.ts"
 import type { Store } from "./Store.ts"
 import { snapshot } from "./lib/snapshot.ts"
 import type { Undo } from "./types.ts"
+import { isRows, writeRow } from "./lib/rowFile.ts"
+import { inboundCounts } from "./findInboundRefs.ts"
 
 export function rm(
   store: Store,
@@ -51,6 +53,10 @@ export function rm(
     return p ? `${p.collection}/${p.id}` === self : bare && `${collection}/${v}` === self
   }
 
+  // a referrer as the refusal names it: a file by its path, a row by its id — one file holds many rows
+  const unitOf = (c: string, rid: string, file: string): string =>
+    isRows(store.descriptor(c)) ? `${c}/${rid}` : path.relative(store.root, file)
+
   // who points AT this record, and under what rule
   const setNullEdits: { rel: Relation; oid: string; file: string; of: Fields; bare: boolean }[] = []
   const restrictHits: { ref: string; field: string; file: string }[] = []
@@ -65,7 +71,7 @@ export function rm(
     for (const { id: oid, file, fields: of } of store.readAll(rel.owner)) {
       if (!toArr(of[rel.field]).some(v => isSelf(v, bare))) continue
       if (clearable) setNullEdits.push({ rel, oid, file, of, bare })
-      else restrictHits.push({ ref: `${rel.owner}/${oid}`, field: rel.field, file: path.relative(store.root, file) })
+      else restrictHits.push({ ref: `${rel.owner}/${oid}`, field: rel.field, file: unitOf(rel.owner, oid, file) })
     }
   }
 
@@ -81,10 +87,7 @@ export function rm(
   // reports. A target the mirror pass would bail on (`format: binary`, runtime-based) never received
   // a mirror, so nothing is planned there and a hit in it is real.
   const planned = new Map<string, number>() // workspace-relative path -> occurrences of `self` this write removes
-  const plan = (file: string, n: number): void => {
-    const k = path.relative(store.root, file)
-    planned.set(k, (planned.get(k) ?? 0) + n)
-  }
+  const plan = (k: string, n: number): void => void planned.set(k, (planned.get(k) ?? 0) + n)
   const memoized = new Set([collection]) // every collection whose id index this write invalidates
   for (const rel of store.relations()) {
     if (rel.owner !== collection || !store.canRewrite(rel.target)) continue
@@ -93,7 +96,7 @@ export function rm(
       const p = typeof v === "string" ? parseRef(v, store.namespaces) : null
       if (!p || p.collection !== rel.target) continue // malformed, or another union member
       const f = store.mirrorFileFor(rel.target, p.id, store.repoOfFile(d, unit))
-      if (f) plan(f, 1) // the one mirror entry naming this record, which the detach removes
+      if (f) plan(unitOf(rel.target, p.id, f), 1) // the one mirror entry naming this record, which the detach removes
     }
   }
   // LITERALLY, not semantically. The two numbers compared below are counted in different places —
@@ -106,13 +109,13 @@ export function rm(
   // dangling, `check` silent about it because it reads frontmatter and never prose. A bare value
   // is invisible to the scan on both sides, which is the consistent answer: it contributes 0 here
   // and 0 there, and a record holding ONLY a bare FK is never named by the scan at all.
-  for (const { rel, file, of } of setNullEdits) {
+  for (const { rel, oid, file, of } of setNullEdits) {
     memoized.add(rel.owner)
-    plan(file, toArr(of[rel.field]).filter(v => v === self).length)
+    plan(unitOf(rel.owner, oid, file), toArr(of[rel.field]).filter(v => v === self).length)
   }
-  const occurrences = (f: string): number =>
-    (fs.readFileSync(path.join(store.root, f), "utf8").match(store.refRegex(self)) ?? []).length
-  const inbound = store.findInboundRefs(self).filter(f => !planned.has(f) || occurrences(f) > planned.get(f))
+  const inbound = [...inboundCounts(store, self)]
+    .filter(([k, n]) => !planned.has(k) || n > planned.get(k))
+    .map(([k]) => k)
   // A restrict hit the scan already named is ONE reference described twice — keep the scan's
   // shape, which is what this sentence has always said. What the scan misses (a bare FK, or an
   // owner file excluded because it also holds a mirror of ours) is named as record + field.
@@ -125,7 +128,8 @@ export function rm(
   }
 
   // snapshot BEFORE the delete, or there is nothing left to read
-  const restore = snapshot([unit])
+  const rows = isRows(d)
+  const restore = rows ? () => {} : snapshot([unit]) // a row's removal is undone in turn, below
   // ⚠ THE MEMO, on the way in AND on every way back out. `ids()` keys its cache on HEAD plus the
   // collection's TOP directory mtime, neither of which moves for a record inside an existing
   // sub-directory — so an entry populated mid-write survives a rollback, and this Store then lists
@@ -167,17 +171,23 @@ export function rm(
         } else {
           delete cur[rel.field] // `field: null` is not a cleared reference, it is a type error
         }
-        atomicWrite(file, serialize(od, cur))
+        if (isRows(od)) nullUndos.push(writeRow(od, file, oid, cur))
+        else {
+          atomicWrite(file, serialize(od, cur))
+          nullUndos.push(() => atomicWrite(file, previous))
+        }
         store._idsCache.delete(rel.owner)
         nullFiles.push(file)
-        nullUndos.push(() => atomicWrite(file, previous))
       }
       // ⚠ THE DELETE IS INSIDE THE TRY, and it has to be. It used to be rm's FIRST mutation, so a
       // failing unlink left the tree untouched; it is now the LAST of three, and outside the
       // rollback an EACCES here (a read-only mount, `chflags uchg`, a folder-shape record raced
       // by another writer) left the record in place with a mirror already detached and an FK
       // already cleared — two stale records behind a verb that threw.
-      fs.rmSync(unit, { recursive: true })
+      // a row is removed from its file, LAST of the writes and first undone: a set-null on a row of the
+      // same file was written before it, and its undo restores the text from before both
+      if (rows) nullUndos.push(writeRow(d, unit, id, null))
+      else fs.rmSync(unit, { recursive: true })
       // a placed record takes its emptied folders with it — a company's `meetings/` does not
       // outlive its last meeting; a conventional root's date folders are left as they always were
       if (placementOf(d)) store._pruneAround(d, unit)

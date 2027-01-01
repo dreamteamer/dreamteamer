@@ -1,8 +1,10 @@
 import { storageOf } from "./storageOf.ts"
 import { load } from "../lib/yaml.ts"
 import type { Descriptor, Fields } from "../types.ts"
+import { refuseRows } from "./rowsCsv.ts"
 
 export function parseRecordText(text: string, d: Descriptor, bodyField?: string | null): Fields {
+  refuseRows(d)
   const format = storageOf(d).format
   if (format === "yaml") return load(text) ?? {}
   if (format === "json") return JSON.parse(text)

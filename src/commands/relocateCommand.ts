@@ -5,6 +5,7 @@ import { canonicalCollection } from "../record/ref.ts"
 import { splitRef } from "../record/splitRef.ts"
 import { warnIfStale } from "../compile/warnIfStale.ts"
 import { openWorkspace } from "../openWorkspace.ts"
+import { relocateFormat } from "../store/relocateFormat.ts"
 
 export async function relocateCommand(rest: string[]): Promise<number> {
   const ws = await openWorkspace()
@@ -16,11 +17,12 @@ export async function relocateCommand(rest: string[]): Promise<number> {
   // a collection, or one record of it — the either-shape every other target has
   const asCollection = canonicalCollection(store.descriptors, target)
   const { collection, id } = asCollection ? { collection: asCollection, id: null } : splitRef(store.descriptors, target)
-  const out = store.relocate(collection, {
-    only: id ? [id] : null,
-    dryRun: rest.includes("--dry-run"),
-    toRoot: rest.includes("--to-root"),
-  })
+  const dryRun = rest.includes("--dry-run")
+  const toRoot = rest.includes("--to-root")
+  // a change of storage format, or a row file to rewrite canonical, is the whole collection's
+  const out =
+    (id || toRoot ? null : relocateFormat(store, collection, dryRun)) ??
+    store.relocate(collection, { only: id ? [id] : null, dryRun, toRoot })
   if (rest.includes("--json")) {
     emit(JSON.stringify(out, null, 2))
     return out.problems.length ? 1 : 0

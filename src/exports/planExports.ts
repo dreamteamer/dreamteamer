@@ -12,6 +12,7 @@ import { storageOf } from "../record/storageOf.ts"
 import type { ExportChange } from "../record/types.ts"
 import { exportsFacts } from "../runtime/exportsFacts.ts"
 import type { Descriptor } from "../types.ts"
+import { isRows, rowsOf } from "../store/lib/rowFile.ts"
 
 /** The manifest `dt exports` would write for this workspace, and what changes. */
 export function planExports(store: Store): {
@@ -41,12 +42,16 @@ export function planExports(store: Store): {
       return null
     }
   }
-  const held = (c: string, id: string): boolean => readableD(store.descriptors.get(c)) && store.ids(c).has(id)
+  const held = (c: string, id: string): boolean => readableD(store.descriptors.get(c)) && store.has(c, id)
+  const skip = (): boolean => (unparsed = true)
+  // rows are read file by file, each once, with no id index
   const records = readable.flatMap(d =>
-    [...store.ids(d.name)]
-      .filter(() => storageOf(d).format !== "binary")
-      .map(([id, file]) => ({ collection: d.name, id, descriptor: d, fields: fieldsAt(d, file) }))
-      .filter(r => r.fields)
+    isRows(d)
+      ? rowsOf(store.dir(d), d, undefined, undefined, skip).map(r => ({ ...r, collection: d.name, descriptor: d }))
+      : [...store.ids(d.name)]
+          .filter(() => storageOf(d).format !== "binary")
+          .map(([id, file]) => ({ collection: d.name, id, descriptor: d, fields: fieldsAt(d, file) }))
+          .filter(r => r.fields)
   )
   const dir = store.root
   const current = readExports(dir) // throws on an unparseable file, naming it — never overwritten

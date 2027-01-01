@@ -8,6 +8,7 @@ import { load } from "../../lib/yaml.ts"
 import type { Field, Workspace } from "../../types.ts"
 import type { SourceDoc } from "../../workspace/types.ts"
 import { writeGated } from "../../workspace/writeGated.ts"
+import { rewriteRowFiles } from "./rewriteRowFiles.ts"
 
 export function upsertField(
   ws: Workspace,
@@ -44,10 +45,14 @@ export function upsertField(
     compileGated(ws, store)
     return { collection, field: fieldName, file: dest, overlay, value: already, unchanged: true }
   }
-  const gate = writeGated(ws, store, [dest], `dreamteamer: ${collection} ${verb}`, () => {
+  const write = (): void => {
     doc.fields = placeField(doc.fields ?? {}, fieldName, field)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.writeFileSync(dest, writeSource(previousText, doc))
-  })
+  }
+  // a row file's header follows its fields
+  const gate = writeGated(ws, store, [dest], `dreamteamer: ${collection} ${verb}`, write, () =>
+    rewriteRowFiles(ws, store, collection)
+  )
   return { collection, field: fieldName, file: dest, overlay, value: field, commits: gate.commits }
 }

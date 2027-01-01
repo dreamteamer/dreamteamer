@@ -3,6 +3,7 @@ import { defaults, fieldsOf, idsOf, isBinary, isRuntime, jsonSchemaOf, recordTit
 import { slash } from "../../record/namespace.ts"
 import { storageOf } from "../../record/storageOf.ts"
 import { commandsFor } from "../../records/commandsFor.ts"
+import { isRows } from "../../store/lib/rowFile.ts"
 import type { Store } from "../../store/Store.ts"
 import type { Descriptor, Field } from "../../types.ts"
 
@@ -44,9 +45,10 @@ function askedByConstraints(store: Store, d: Descriptor, given: string[]): strin
   )
 }
 
-/** Where a record written by hand goes: inside its parent's folder when it is stored under one. */
+/** Where a record written by hand goes: a row in its file, a file inside its parent's folder when it is stored under one. */
 function byHandPath(store: Store, d: Descriptor): string {
   const s = storageOf(d)
+  if (isRows(d)) return `a row of ${s.path}/<file>.${s.suffix}.csv`
   const file = s.shape === "folder" ? `<id>/${s.entry}` : `<id>.${s.suffix}.${s.format}`
   if (!s.under) return `${s.path}/${file}`
   return `${storageOf(store.descriptor(s.under.collection)).path}/<${s.under.parent}>/${s.under.subfolder}/${file}`
@@ -64,17 +66,17 @@ function addLine(store: Store, d: Descriptor, writable: [string, Field][]): stri
   const taken = new Set([...VERB_FLAGS.add, ...META_FLAGS, ...GLOBAL_FLAGS])
   const unsayable = required.find(([name, f]) => taken.has(name) || f.type === "object" || f.type === "map")
   if (unsayable) return `write ${byHandPath(store, d)} by hand, then dt check — no flag carries \`${unsayable[0]}\``
-  // the engine makes the id when one template can be filled from what the line gives
+  // the engine makes the id when one template can be filled from what the line gives (a row's names its file too)
   const given = new Set(["created", "now", "seq", ...(titled ? [title] : []), ...required.map(([name]) => name)])
   for (const [name, f] of writable) if (f.default !== undefined) given.add(name)
   const makesId = [idsOf(d).from ?? "{{ name | slug }}"]
     .flat()
-    .some(t => [...t.matchAll(/\{\{\s*([A-Za-z_]\w*)/g)].every(m => given.has(m[1])))
+    .some(t => (!isRows(d) || t.includes("/")) && [...t.matchAll(/\{\{\s*([A-Za-z_]\w*)/g)].every(m => given.has(m[1])))
   return [
     `dt add ${d.name}`,
     ...(titled ? [`"<${title}>"`] : []),
     ...required.map(([name]) => `--${name} <${name}>`),
-    ...(makesId ? [] : ["--id <id>"]),
+    ...(makesId ? [] : [isRows(d) ? "--id <file>/<row>" : "--id <id>"]),
   ].join(" ")
 }
 

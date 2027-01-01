@@ -21,7 +21,7 @@ export const EXPORTS_FILE = "dreamteamer-exports.json"
 export const FILTERS = ["date", "datetime", "slug", "pad", "basename"]
 
 /** A record format's file extension, defined once — review finding 11 found it copied in 2–4 places, diverging. */
-export const EXT: Record<string, string> = { md: ".md", yaml: ".yaml", json: ".json" }
+export const EXT: Record<string, string> = { md: ".md", yaml: ".yaml", json: ".json", csv: ".csv" }
 
 /**
  * How big a `format: binary` record may be before `check` says something, when its collection does not

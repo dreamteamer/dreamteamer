@@ -118,6 +118,9 @@ export { staleness } from "./compile/staleness.ts"
 export { discoverModules } from "./workspace/discoverModules.ts"
 // the compiled module records: what the app lists and scopes by instead of parsing .dreamteamer/modules/*.yaml
 export { moduleRows } from "./workspace/moduleRows.ts"
+// for the app host: whose record a path is, and the rows that differ between two versions of a row file
+export { pathToRecord } from "./record/pathToRecord.ts"
+export { diffRows } from "./store/lib/pendingRows.ts"
 // commits a repo has that its upstream does not — the count `dt commit` reports after a write; the
 // pending half of the same picture is `commitPending(store, { dryRun: true })`
 export { aheadCount } from "./workspace/lib/aheadCount.ts"

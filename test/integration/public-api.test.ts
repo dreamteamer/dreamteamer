@@ -268,6 +268,15 @@ describe("dt init commits only what it wrote", () => {
   })
 })
 
+test("readRow and writeRow, a row collection's read and write, are on both entries", async () => {
+  const api = await import("../../src/api.ts")
+  const records = await import("../../src/records-api.ts")
+  for (const name of ["readRow", "writeRow"]) {
+    assert.equal(typeof api[name], "function", `${name} is not on src/api.ts`)
+    assert.equal(records[name], api[name], `${name} is not on src/records-api.ts`)
+  }
+})
+
 // its TYPE is pinned by test/types/consumer.ts, which the contract test above compiles
 test("Store.external is implemented (cr-dt-004)", async () => {
   const { Store } = await import("../../src/records-api.ts")
