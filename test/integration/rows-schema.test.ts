@@ -142,7 +142,10 @@ test("set-field to number is refused while a cell would change its text (`1.50`,
   const n = commits(fx)
   const r = fx.dt("set-field", R, "--name", "tag", "--type", "number")
   assert.notEqual(r.code, 0)
-  assert.match(r.stderr, /2026-03\.\w+\.csv: line 2: field tag as number: 3 cell\(s\) would change their text/)
+  assert.match(
+    r.stderr,
+    /2026-03\.\w+\.csv: line 2: field tag cannot be read as number — nothing was written\. 3 cell\(s\)/
+  )
   assert.doesNotMatch(r.stderr, /9007|1\.50|1e3/)
   assert.deepEqual(
     files.map(f => fs.readFileSync(f, "utf8")),

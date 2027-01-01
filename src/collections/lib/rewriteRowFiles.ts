@@ -32,17 +32,17 @@ export function rewriteRowFiles(
   // record's value is read again: `12` is the integer 12, the integer 0 the string `0`
   const was = new Map(columnsOf(before).map(c => [c.name, c]))
   const recast = columnsOf(d).filter(c => RECAST.test(`${(was.get(c.name) ?? c).kind}>${c.kind}`))
-  // a cell the new type would write as other text (`1.50`, `1e3`, a 17-digit number) refuses the verb: counted, no value
+  // a cell the new type does not read — one it would write as other text (`1.50`, `1e3`, a 17-digit
+  // number) among them — refuses the verb: counted, no value
   const lost = { n: 0, at: "" }
   const cast = (c: CsvColumn, f: Fields, file: string, local: string): unknown => {
-    const at = () => `${path.relative(process.cwd(), file)}: line ${lineOf(before, file, local)}: field ${c.name}`
-    const text = (col: CsvColumn, v: unknown) => encodeRows([col], [{ id: local, fields: { [c.name]: v } }])
     try {
-      const v = decodeRows(text(was.get(c.name), f[c.name]), [c])[0].fields[c.name]
-      if (text(c, v) !== text(was.get(c.name), f[c.name]) && !lost.n++) lost.at = `${at()} as ${c.kind}`
-      return v
+      const text = encodeRows([was.get(c.name)], [{ id: local, fields: { [c.name]: f[c.name] } }])
+      return decodeRows(text, [c])[0].fields[c.name]
     } catch {
-      throw new Error(`${at()} cannot be read as ${c.kind} — nothing was written.`)
+      const at = `${path.relative(process.cwd(), file)}: line ${lineOf(before, file, local)}: field ${c.name}`
+      if (!lost.n++) lost.at = `${at} cannot be read as ${c.kind}`
+      return undefined
     }
   }
   const next = (f: Fields, file: string, local: string): Fields => {
@@ -60,7 +60,7 @@ export function rewriteRowFiles(
       undos.push(rewriteRows(d, file, (f, local) => next(f, file, local), before))
       out.files.push(file)
     }
-    if (lost.n) throw new Error(`${lost.at}: ${lost.n} cell(s) would change their text — nothing was written.`)
+    if (lost.n) throw new Error(`${lost.at} — nothing was written. ${lost.n} cell(s) in all would be refused.`)
   } catch (e) {
     out.undo()
     throw e

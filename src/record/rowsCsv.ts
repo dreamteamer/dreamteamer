@@ -15,7 +15,9 @@
 //   - the id cell holds the LOCAL id and is never quoted; an id that would need it is refused.
 //   - absent / null  → empty unquoted cell.   empty string → `""` (the one always-quoted scalar).
 //   - string         → escaped as above; quoted only when it holds `,` or `"`, is empty, or has outer whitespace.
-//   - integer/number → `String(n)`, the shortest text that reads back as the same double.
+//   - integer/number → `String(n)`, the shortest text that reads back as the same double. ONLY that text
+//     is read: every write rewrites the whole file, so a cell it would spell otherwise (`12.50`, a
+//     17-digit number, `-0`) would change under a write to another row. Refused on read instead.
 //   - boolean        → `true` / `false`.
 //   - array / object → compact JSON, object keys sorted, then quoted as any string is.
 import type { Descriptor, Fields } from "../types.ts"
@@ -157,22 +159,23 @@ function parseCsv(text: string): { cells: RawCell[]; line: number }[] {
   return out
 }
 
+/** How the engine writes a number, in words: a refused cell is for its author to correct, never rewritten. */
+const NUMBER_RULE =
+  " — write the cell as the engine writes numbers: no leading +, no leading zeros, no trailing zeros after the decimal point, no -0, no more digits than a double keeps (for more, declare the field `type: string`), an exponent only from 1e+21 up or below 0.000001"
+
 function decodeCell(col: CsvColumn, c: RawCell, where: string): unknown {
   if (c.text === "" && !c.quoted) return undefined
-  const bad = (): never => {
-    throw new Error(`${where}: field ${col.name} is ${col.kind} but the cell reads ${JSON.stringify(c.text)}`)
+  const v = Number(c.text)
+  const bad = (rule = ""): never => {
+    throw new Error(`${where}: field ${col.name} is ${col.kind} but the cell reads ${JSON.stringify(c.text)}${rule}`)
   }
   switch (col.kind) {
     case "string":
       return unescape(c.text, where)
-    case "integer": {
-      const v = Number(c.text)
-      return /^-?(0|[1-9]\d*)$/.test(c.text) && Number.isSafeInteger(v) ? v : bad()
-    }
-    case "number": {
-      const v = Number(c.text)
-      return /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(c.text) && Number.isFinite(v) ? v : bad()
-    }
+    case "integer":
+      return Number.isSafeInteger(v) && String(v) === c.text ? v : bad(NUMBER_RULE)
+    case "number":
+      return Number.isFinite(v) && String(v) === c.text ? v : bad(NUMBER_RULE)
     case "boolean":
       return c.text === "true" ? true : c.text === "false" ? false : bad()
     default:
