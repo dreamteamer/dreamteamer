@@ -274,6 +274,8 @@ export function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => Csv
  */
 export function writeRow(d: Descriptor, file: string, id: string, next: Fields | null, expect?: Fields | null): Undo {
   const local = localOf(id)
+  if (!path.resolve(file).endsWith(path.sep + path.join(...fileName(d, containerOf(d, id)).split("/"))))
+    throw new Error(`${d.name}/${id} is not a row of ${path.basename(file)} — nothing was written.`)
   return rewrite(d, file, rows => {
     const had = rows.find(r => r.id === local)
     if (expect !== undefined && JSON.stringify(had?.fields ?? null) !== JSON.stringify(expect))

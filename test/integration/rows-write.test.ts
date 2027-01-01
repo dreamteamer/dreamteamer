@@ -463,6 +463,23 @@ describe("rename: refusals and ids", () => {
   })
 })
 
+test("rows written through the exported writeRow are no later write's own; writeRow refuses an id of another file", () => {
+  const fx = full()
+  const pkgFile = path.join(fx.root, "package.json")
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
+  pkg.dreamteamer.auto_commit = true
+  fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, "\t") + "\n")
+  fx.git(["add", "-A"])
+  fx.git(["commit", "-qm", "auto"])
+  const s = open(fx)
+  const d = s.descriptor(E)
+  const row = { name: "zz", date: "2026-03-05", amount: "1.00" }
+  assert.throws(() => writeRow(d, file(fx, E, "2026-03"), "2026-04/zz", row), /not a row of 2026-03\.entry\.csv/)
+  writeRow(d, file(fx, E, "2026-03"), "2026-03/viaapi", row)
+  assert.throws(() => s.set(E, "2026-03/e2", { memo: "m" }), /pending rows this command does not publish: .*viaapi/)
+  assert.doesNotMatch(fx.git(["show", "HEAD"]), /viaapi/)
+})
+
 describe("killed part-way (the kill preload)", () => {
   // the three writes of a rename to another file: the insert into May, the references, the removal from March
   for (const [step, at, copy] of [

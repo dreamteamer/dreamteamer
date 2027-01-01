@@ -60,7 +60,7 @@ import { commitIn } from "./lib/commitIn.ts"
 import type { RewriteResult, RelocatePlan, Undo } from "./types.ts"
 import { escapeRe } from "../lib/escapeRe.ts"
 import { pruneEmptyDirs } from "./lib/pruneEmptyDirs.ts"
-import { fileOfRow, hasRow, isRows, readRow, rowsOf } from "./lib/rowFile.ts"
+import { fileOfRow, hasRow, isRows, readRow, rowsOf, takeWritten } from "./lib/rowFile.ts"
 export class Store {
   root: string
   runtime: string
@@ -870,6 +870,7 @@ export class Store {
     // a write moves directories a read batch's shared walks stamped (lib/dirTreeStamps.ts): forget them on the way
     // in and out, so no key built after this write is built from stamps taken before it
     forgetTreeStamps()
+    takeWritten() // what a command publishes as its own is what it writes from here: not a caller's `writeRow`
     try {
       return withWriteLock(this, fn)
     } finally {
