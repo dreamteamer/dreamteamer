@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { appendMissing } from "../appendMissing.ts"
 import { tryGit } from "./tryGit.ts"
 import { storageOf } from "../../record/storageOf.ts"
 import { loadDescriptors } from "../../runtime/loadDescriptors.ts"
@@ -31,16 +30,22 @@ export function rowHomes(root: string, ds: Iterable<Descriptor>): { dir: string;
   })
 }
 
-/** Append each missing line to its repository's `.gitattributes`, as compile keeps `.gitignore`; the files changed. */
-export function ensureRowsAttributes(root: string, ds: Iterable<Descriptor>): string[] {
-  const changed = new Set<string>()
-  for (const { repo, line } of rowHomes(root, ds)) {
+/**
+ * Keep each repository's `.gitattributes` lines for its row collections, as compile keeps `.gitignore`:
+ * a missing one appended, one it wrote for a collection renamed or kept as files again dropped. The files changed.
+ */
+export function ensureRowsAttributes(root: string, ds: Descriptor[]): string[] {
+  const homes = rowHomes(root, ds)
+  return [...new Set(ds.map(d => path.resolve(root, storageOf(d).repo)))].flatMap(repo => {
     const f = path.join(repo, ".gitattributes")
-    if (fs.existsSync(f) && fs.readFileSync(f, "utf8").split("\n").includes(line)) continue
-    appendMissing(f, line)
-    changed.add(path.relative(root, f))
-  }
-  return [...changed]
+    const had = (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "").trimEnd()
+    const mine = homes.filter(h => h.repo === repo).map(h => h.line)
+    const kept = (had ? had.split("\n") : []).filter(l => !l.endsWith(" merge=dreamteamer-rows") || mine.includes(l))
+    const text = [...kept, ...mine.filter(l => !kept.includes(l))].join("\n")
+    if (text === had) return []
+    fs.writeFileSync(f, text + "\n")
+    return [path.relative(root, f)]
+  })
 }
 
 const compiled = (root: string): Descriptor[] => {

@@ -152,6 +152,21 @@ test("rename collections/…: the folder, the files' suffix and the references m
   assert.equal(fs.existsSync(path.join(fx.root, "data", R)), false)
 })
 
+test("rename collections/… of rows: refused over a pending row; the merge line follows the collection, in its commit", () => {
+  const fx = seeded()
+  fx.store.add(R, { name: "pending", date: "2026-03-09" })
+  const r = fx.dt("rename", `collections/${R}`, "ledger/moved")
+  assert.notEqual(r.code, 0)
+  assert.match(r.stderr, /also holds pending rows this command does not publish: .*pending/)
+  fx.store.rm(R, "2026-03/pending")
+  const ok = fx.dt("rename", `collections/${R}`, "ledger/moved")
+  assert.equal(ok.code, 0, ok.stderr)
+  assert.equal(fx.git(["status", "--porcelain", "--", ".gitattributes"]), "", "the attributes are in the commit")
+  const attrs = fs.readFileSync(path.join(fx.root, ".gitattributes"), "utf8")
+  assert.match(attrs, /^data\/ledger\/moved\/\*\*\/\*\.\w+\.csv merge=dreamteamer-rows$/m)
+  assert.doesNotMatch(attrs, /ledger\/rows/, "the old line is gone")
+})
+
 test("rm collections/… --force: the descriptor goes, one commit; its row files stay, warned as unread", () => {
   const fx = seeded()
   both(fx, ["rm", "collections/{c}", "--force"])

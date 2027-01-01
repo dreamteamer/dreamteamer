@@ -228,6 +228,8 @@ describe("relocate: publishing", () => {
       declare(fx, format, E, { ...entries(format), fields: { name: { type: "string" }, date: { type: "date" } } })
       fx.git(["add", "-A", "modules", ".gitattributes"])
       fx.git(["commit", "-qm", `declare ${format}`])
+      const attrs = fs.readFileSync(path.join(fx.root, ".gitattributes"), "utf8")
+      assert.equal(/entries.*merge=dreamteamer-rows/.test(attrs), format === "csv", `${format}: the merge line`)
       relocate(fx)
       const dry = fx.dt("commit", E, "--dry-run")
       // each record's old form going and new form coming is one record changed: the report folds the pair

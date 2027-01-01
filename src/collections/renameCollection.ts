@@ -18,6 +18,8 @@ import { commentCount, load } from "../lib/yaml.ts"
 import { readManifest } from "../runtime/runtime.ts"
 import type { Descriptor, Field, PackageJson, Workspace } from "../types.ts"
 import { commitByRepo } from "../workspace/commitByRepo.ts"
+import { refusePendingRows } from "../store/lib/pendingRows.ts"
+import { rowFilesIn } from "../store/lib/rowFile.ts"
 import { compile, kindDir } from "../compile/compile.ts"
 import type { SourceDoc } from "../workspace/types.ts"
 
@@ -112,6 +114,9 @@ export function renameCollection(ws: Workspace, store: Store, oldName: string, n
     throw new Error(
       `"${oldName}" is stored under ${storageOf(d).under.collection} (storage.under) — renaming a placed collection is not supported yet. The supported order: dreamteamer relocate ${oldName} --to-root · remove storage.under from its descriptor · compile · rename · declare storage.under again · compile · dreamteamer relocate ${newName}`
     )
+
+  // a row file is published whole: one holding another session's pending row is not this verb's to publish
+  refusePendingRows(store, rowFilesIn(store.dir(d), d), "Nothing was renamed.")
 
   // The descriptor is renamed IN THE MODULE THAT SHIPS IT — see `descriptorSourceDir` — and so is
   // every overlay of it, each in its own module: an overlay names only the collection, so one left
@@ -394,6 +399,9 @@ export function renameCollection(ws: Workspace, store: Store, oldName: string, n
       }
 
       compile(ws) // the gate: an uncompilable rename never reaches history
+      // compile moved a row collection's merge line in `.gitattributes`: it is part of this change
+      const attrs = path.join(ws.root, storageOf(d).repo, ".gitattributes")
+      if (storageOf(d).format === "csv" && fs.existsSync(attrs)) touched.add(attrs)
     } catch (e) {
       // ⚠ undo() FIRST. A captured file can be a SELF-reference — a record of the collection being
       // renamed — so its path only exists again once undo() has moved the folder back. Restoring
