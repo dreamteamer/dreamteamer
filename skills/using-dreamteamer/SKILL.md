@@ -72,6 +72,7 @@ dispatch, so it cannot drift):
 - fields (sources, through the compile gate) — `add-field` `set-field` `rm-field` `rename-field` `rename-value` (system entities — modules, collections, skills, ui-views… — take the RECORD verbs above)
 - workspace — `init` `install` `update` `compile` `check` `exports` `doctor` `status` `setup` `env` `run` `changes` `help`
 - format descriptor sources (opt-in; block style, canonical key order, through the compile gate) — `fmt`
+- plumbing git runs, never typed (the merge driver of a row file; `dt install` registers it) — `merge-file`
 - an EXTENSION (a module under `modules/` or a direct dependency, declaring `dreamteamer.extension`) adds verbs of
   its own, and `dt help` lists them under its name; each ships the skill that teaches it. A verb core
   does not know (`dt prove` · `dt land` · `dt worktree` · `dt notebooklm`) belongs to an

@@ -114,6 +114,7 @@ const COMMANDS: Record<string, Command> = {
   resolve: async args => (await import("./commands/resolveCommand.ts")).resolveCommand(args),
   fmt: async args => (await import("./commands/fmtCommand.ts")).fmtCommand(args),
   run: async args => (await import("./commands/runCommand.ts")).runCommand(args),
+  "merge-file": async args => (await import("./commands/mergeFileCommand.ts")).mergeFileCommand(args),
 }
 /** The spellings of `version` — not verbs of the grammar, so not in COMMANDS. */
 const VERSION = new Set(["version", "--version", "-v"])

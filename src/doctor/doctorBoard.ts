@@ -13,6 +13,7 @@ import { units } from "../setup/units.ts"
 import { sourceOf } from "../setup/items/envStatus.ts"
 import { userFileConditions } from "../setup/lib/envTarget.ts"
 import { envDeclarations } from "../setup/lib/secretKeys.ts"
+import { rowsMergeRows } from "../lib/git/rowsMerge.ts"
 import { ENV_DISPLAY, layeredEnv } from "../workspace/layeredEnv.ts"
 import type { LayeredValue } from "../workspace/layeredEnv.ts"
 
@@ -124,6 +125,8 @@ export async function doctorBoard(ws: Workspace, dt: SetupContext["dt"]): Promis
     { name: "engine", checks: engineChecks(ws.root) },
     { name: "env", checks: envChecks(ws, values) },
   ]
+  const rows = rowsMergeRows(ws.root)
+  if (rows.length) caps.push({ name: "row collections", checks: rows })
   // a setup unit's inspect, as rows: ready/configured → ok, unverified/missing → warn, blocked → bad —
   // so `--strict` fails on what blocks and a never-verified capability reads degraded, never ready
   const env = unitEnv(ws)

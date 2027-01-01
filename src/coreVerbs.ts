@@ -49,4 +49,5 @@ export const CORE_VERBS = [
   "update-field",
   "remove-field",
   "commands",
+  "merge-file",
 ]

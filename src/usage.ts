@@ -280,6 +280,7 @@ workspace verbs:
               record report \`changes\` prints, for what it published.
               [<collection>|<collection>/<id> …] [-m <subject>] [--dry-run] [--json]
   help        this text
+  merge-file  %O %A %B   plumbing git calls: the merge driver of a row file, registered by dt install
 
 extension verbs — an extension (a module that also ships code: its package.json declares
 \`dreamteamer.extension\`) adds its own verbs, listed below when this workspace has any.
