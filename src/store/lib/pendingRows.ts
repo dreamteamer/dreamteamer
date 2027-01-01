@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 import { QUIET } from "../../lib/consts.ts"
-import { columnsOf, decodeRows } from "../../record/rowsCsv.ts"
+import { columnsOf, decodeRows, sameJson } from "../../record/rowsCsv.ts"
 import { storageOf } from "../../record/storageOf.ts"
 import type { Descriptor, Fields } from "../../types.ts"
 import type { Store } from "../Store.ts"
@@ -40,7 +40,7 @@ export function diffRows(d: Descriptor, was: string | null, now: string | null):
   const out: RowChange[] = []
   for (const id of new Set([...a.keys(), ...b.keys()])) {
     const [x, y] = [a.get(id) ?? null, b.get(id) ?? null]
-    if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ id, verb: !x ? "add" : !y ? "rm" : "set", was: x, now: y })
+    if (!sameJson(x, y)) out.push({ id, verb: !x ? "add" : !y ? "rm" : "set", was: x, now: y })
   }
   return out
 }

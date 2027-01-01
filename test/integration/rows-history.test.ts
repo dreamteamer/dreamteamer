@@ -74,6 +74,19 @@ describe("history of a row", () => {
     assert.match(text[0], /^[0-9a-f]{7} {2}\d{4}-\d\d-\d\d {2}.+ {2}c6 edit$/)
   })
 
+  test("a commit that only reorders the columns is not in a row's history", () => {
+    const fx = seeded()
+    const f = file(fx, "2026-04")
+    const swap = (l: string) =>
+      l
+        .split(",")
+        .map((c, i, a) => a[i === 1 ? 2 : i === 2 ? 1 : i])
+        .join(",")
+    fs.writeFileSync(f, fs.readFileSync(f, "utf8").trimEnd().split("\n").map(swap).join("\n") + "\n")
+    fx.git(["commit", "-qam", "c7 reorder"])
+    assert.deepEqual(subjects(fx, "2026-04/y"), ["c1 seed"])
+  })
+
   test("a row not committed yet has no history", () => {
     const fx = seeded()
     fx.store.add(E, { name: "new", date: "2026-04-09" })
