@@ -24,7 +24,7 @@ export function inboundCounts(store: Store, ref: string): Map<string, number> {
     const rf = rowFile(f)
     if (!rf) count(path.relative(store.root, f), fs.readFileSync(f, "utf8"))
     else
-      for (const [local, fields] of readRows(rf.d, f))
+      for (const [local, fields] of readRows(rf.d, f, ref))
         count(`${rf.d.name}/${rf.container}/${local}`, JSON.stringify(Object.values(fields)))
   }
   return hits

@@ -32,6 +32,7 @@ export function rewriteRefsBatch(store: Store, pairs: [oldRef: string, newRef: s
   })
   // a bare pass matches `[[base]]`, which does NOT contain the ref — so the basename is a needle too
   const probe = commonPrefix(plans.flatMap(p => (p.bareRe ? [p.oldRef, p.base] : [p.oldRef])))
+  const rowProbe = commonPrefix(plans.map(p => p.oldRef)) // a row has no prose, so no bare wikilink
 
   const touched: string[] = []
   const skipped: RewriteResult["skipped"] = []
@@ -51,7 +52,7 @@ export function rewriteRefsBatch(store: Store, pairs: [oldRef: string, newRef: s
   const inRows = (f: string, d: Descriptor, container: string): void => {
     const fields = fieldsOf(d)
     const changed = new Map<string, Fields>()
-    for (const [local, row] of readRows(d, f)) {
+    for (const [local, row] of readRows(d, f, rowProbe)) {
       const out: Fields = { ...row }
       let n = 0
       for (const [k, v] of Object.entries(row)) {

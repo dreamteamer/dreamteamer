@@ -44,10 +44,11 @@ const eachOnce = (lg: Ledger, r: Counted, what: string): void => {
 /**
  * Each verb as it runs against the other collection (`notes`), in order: a write is committed, changed
  * or reverted by the verbs after it. `scan`: a whole-workspace pass request line 16 excepts — counted,
- * and every file read at most once. `fails`: the verb answers with an error by design, which still
+ * and every file read at most once; `refs`: a reference scan for a record no row names, which decodes no
+ * row (design section 10: rows are decoded only in the files that name the record). `fails`: the verb answers with an error by design, which still
  * must read nothing. `lists`: why the verb lists the ledger's folders (and still reads no file). A verb with a `why` is not run, and the reason is the record of it.
  */
-type Step = { args: string[]; scan?: true; fails?: true; lists?: string } | { why: string }
+type Step = { args: string[]; scan?: true; refs?: true; fails?: true; lists?: string } | { why: string }
 const SWEEP = (seed: string): [string, Step][] => [
   ["help", { args: ["help"] }],
   ["version", { args: ["version"] }],
@@ -86,7 +87,9 @@ const SWEEP = (seed: string): [string, Step][] => [
   ["rename-value", { args: ["rename-value", "notes", "kind", "a", "c"] }],
   ["relocate", { args: ["relocate", "notes"] }],
   ["fmt", { args: ["fmt", "--dry-run"] }],
-  ["rm", { args: ["rm", "notes/note-1"], scan: true }],
+  ["rm", { args: ["rm", "notes/note-1"], scan: true, refs: true }],
+  // rename also asks every collection's ids whether one ends in the old basename, which a bare
+  // `[[note-2]]` could name (Store.basenameOwners): the id index of design section 10, step 4
   ["rename", { args: ["rename", "notes/note-2", "note-2b"], scan: true }],
   ["exports", { args: ["exports"], scan: true }],
   ["check", { args: ["check"], scan: true }],
@@ -142,6 +145,7 @@ describe("cold start at 100,000 rows in 12 files: every verb on another collecti
       assert.deepEqual(r.counts.written, [], `${verb} wrote a row file`)
       if (step.scan) {
         for (const [f, n] of Object.entries(r.counts.reads)) assert.equal(n, 1, `${verb} read ${f} ${n} times`)
+        if (step.refs) assert.equal(rs.rowsDecoded, 0, `${verb} decoded rows no file names the record in`)
         continue
       }
       assert.deepEqual(r.counts.reads, {}, `${verb} read a row file`)

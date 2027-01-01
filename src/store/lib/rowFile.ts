@@ -113,33 +113,32 @@ export function readText(file: string): string {
 /**
  * A file's rows by local id, decoded once per stamp. The inode is in the stamp because every write
  * replaces the file by a rename, so another process's write is seen even within one mtime tick; the
- * columns are in it because the same text reads differently under another descriptor.
+ * columns are in it because the same text reads differently under another descriptor. A file not held
+ * whose text lacks `probe` is read and not decoded (no rows): a scan for one record's references reads
+ * every file and decodes only the files that name it.
  */
-export function readRows(d: Descriptor, file: string): Map<string, Fields> {
-  const columns = columnsOf(d)
+export function readRows(d: Descriptor, file: string, probe = ""): Map<string, Fields> {
   const s = fs.statSync(file)
-  const stamp = `${s.ino}:${s.size}:${s.mtimeMs}:${JSON.stringify(columns)}`
-  const hit = cache.get(file)
+  const stamp = `${s.ino}:${s.size}:${s.mtimeMs}:${JSON.stringify(columnsOf(d))}`
+  let rows = cache.get(file)?.stamp === stamp ? cache.get(file).rows : undefined
+  if (!rows) {
+    const text = readText(file)
+    if (!text.includes(probe)) return new Map()
+    rows = new Map(decodeFile(d, file, text).rows.map(r => [r.id, r.fields]))
+    stats.rowsDecoded += rows.size
+  }
   drop(file)
-  const entry = hit?.stamp === stamp ? hit : { stamp, size: s.size, rows: decode(file, d) }
-  cache.set(file, entry) // most recently used last
-  stats.cachedBytes += entry.size
+  cache.set(file, { stamp, size: s.size, rows }) // most recently used last
+  stats.cachedBytes += s.size
   for (const f of cache.keys()) {
     if (stats.cachedBytes <= limit || f === file) break
     drop(f)
   }
-  return entry.rows
-}
-
-function decode(file: string, d: Descriptor): Map<string, Fields> {
-  const { rows } = decodeFile(d, file)
-  stats.rowsDecoded += rows.length
-  return new Map(rows.map(r => [r.id, r.fields]))
+  return rows
 }
 
 /** A file's text and its rows in file order, read once; a file that will not decode throws naming it. */
-export function decodeFile(d: Descriptor, file: string): { text: string; rows: CsvRow[] } {
-  const text = readText(file)
+export function decodeFile(d: Descriptor, file: string, text = readText(file)): { text: string; rows: CsvRow[] } {
   try {
     return { text, rows: decodeRows(text, columnsOf(d)) }
   } catch (e) {
