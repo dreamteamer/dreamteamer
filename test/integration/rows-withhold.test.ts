@@ -10,6 +10,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { spawn } from "node:child_process"
 import { copyWorkspace, ENGINE_ROOT, seedOnce, workspace } from "../helpers/ws.ts"
+import type { Fixture } from "../helpers/ws.ts"
 import { CORE_VERBS } from "../../src/coreVerbs.ts"
 import { structure } from "../../src/lib/withhold.ts"
 import { Store } from "../../src/store/Store.ts"
@@ -391,5 +392,115 @@ describe("value withholding: cell text that looks like the engine's own words", 
     const missing = await dt(fx.root, ["get", `${R}/2026-03/Zzsecretid.csv:5`], "1")
     assert.notEqual(missing.code, 0)
     assert.doesNotMatch(missing.stdout + missing.stderr, /Zz/)
+  })
+
+  // Everything that ends a line for a regular expression, a terminal or an editor, and everything the
+  // patterns of `withhold.ts` look for. JSON leaves U+2028, U+2029 and U+0085 as they are.
+  const SEPARATORS = ["\u2028", "\u2029", "\u0085", "\v", "\f", "\r", "\n", "\r\n", " ", '"', "(", ")", ": ", ".csv:5 "]
+  const spy = seedOnce(() => {
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: {
+        [F]: { storage: { format: "yaml" }, ids: { from: "{{ name | slug }}" }, fields: { name: { type: "string" } } },
+        [R]: {
+          storage: { format: "csv" },
+          ids: { from: "{{ date | date:YYYY-MM }}/{{ name | slug }}" },
+          fields: {
+            name: { type: "string" },
+            date: { type: "date" },
+            note: { type: "string" },
+            kind: { type: "string", enum: ["k0", "k1"] },
+            tags: { type: "string", many: true, enum: ["t0", "t1"] },
+            source: { type: F },
+            counts: { type: "map", values: "integer" },
+            n: { type: "integer" },
+          },
+        },
+      },
+    })
+    return fx
+  })
+  const COLUMNS = ["name", "date", "note", "kind", "tags", "source", "counts", "n"]
+  const quoted = (v: string) => `"${v.replace(/"/g, '""')}"`
+  /** One row, `a`, whose `field` cell holds `text`, as a hand or another tool can leave it; and a good row. */
+  const write = (fx: Fixture, field: string, text: string, id = "a") => {
+    const line = (at: string, cells: Record<string, string>) =>
+      [at, ...COLUMNS.map(c => (cells[c] ? quoted(cells[c]) : ""))].join(",")
+    const escaped = text.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/\r/g, "\\r")
+    const cell = { tags: JSON.stringify([text]), counts: JSON.stringify({ [text]: "x" }) }[field] ?? escaped
+    const file = path.join(fx.root, "data", R, "2026-03.entry.csv")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const good = { name: "a", date: "2026-03-01" }
+    fs.writeFileSync(
+      file,
+      `${["id", ...COLUMNS].join(",")}\n${line(id, { ...good, [field]: cell })}\n${line("zz", good)}\n`
+    )
+  }
+  const verbs = (id: string) => [
+    ["get", `${R}/${id}`],
+    ["get", `${R}/${id}`, "--json"],
+    ["list", R],
+    ["set", `${R}/${id}`, "note=q"],
+    ["set", `${R}/2026-03/zz`, "note=q"],
+    ["rename", `${R}/${id}`, "2026-05/moved"],
+    ["relocate", R],
+    ["check"],
+    ["history", `${R}/${id}`],
+  ]
+  /** Each [field, text] in every verb, eight at a time: no word of it printed; how many unwrapped runs did print it. */
+  async function hunt(cases: [string, string][], words: RegExp): Promise<number> {
+    let shown = 0
+    const queue = [...cases]
+    const worker = async () => {
+      const fx = copyWorkspace(spy())
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        for (const args of verbs("2026-03/a")) {
+          write(fx, ...c)
+          const r = await dt(fx.root, args, "1")
+          const what = `${args.join(" ")} with ${JSON.stringify(c)}`
+          assert.doesNotMatch(r.stdout + r.stderr, words, what)
+          assert.doesNotMatch(r.stderr, /field (?!name|date|note|kind|tags|source|counts|n\b)/, what)
+          write(fx, ...c)
+          if (args[0] === "set" && words.test((await dt(fx.root, args)).stderr)) shown++
+        }
+      }
+    }
+    await Promise.all([...Array(8)].map(worker))
+    return shown
+  }
+
+  test("U+2028 in a cell, then `field <word>`: no verb prints the word, whatever the cell's type", async () => {
+    const fields = ["kind", "tags", "source", "date", "counts", "n"]
+    const cases = fields.map(f => [f, `${f === "source" ? `${F}/` : ""}x\u2028field Zzleak x`] as [string, string])
+    const shown = await hunt(cases, /Zz/)
+    assert.ok(shown >= fields.length, `unwrapped, only ${shown} refusals showed the cell`)
+  })
+
+  test("a marker between any two separators, in any cell, is never printed", { timeout: 600_000 }, async () => {
+    const cases: [string, string][] = []
+    for (const [i, a] of SEPARATORS.entries())
+      for (const f of ["kind", "tags", "source", "counts", "n"]) {
+        const b = SEPARATORS[(i * 5 + f.length) % SEPARATORS.length]
+        cases.push([f, `${f === "source" ? `${F}/` : ""}x${a}field Zzleak${b}2026-03.entry.csv:98765${a}`])
+      }
+    assert.ok((await hunt(cases, /Zz|98765/)) > 40)
+  })
+
+  test("a row's id, a column's name and a map's key that read `field <word>` are not printed either", async () => {
+    const fx = copyWorkspace(spy())
+    for (const sep of [" ", "\u2028", "\u0085"]) {
+      const id = `b${sep}field Zzleak x`
+      write(fx, "kind", "nope", id)
+      for (const args of verbs(`2026-03/${id}`)) {
+        const r = await dt(fx.root, args, "1")
+        assert.doesNotMatch(r.stdout + r.stderr, /Zz/, args.join(" "))
+      }
+    }
+    const file = path.join(fx.root, "data", R, "2026-03.entry.csv")
+    fs.writeFileSync(file, "id,Zzleak\na,b\n")
+    const plain = await dt(fx.root, ["list", R])
+    assert.match(plain.stderr, /unknown field Zzleak/)
+    const r = await dt(fx.root, ["list", R], "1")
+    assert.match(r.stderr, /^list: refused\n.*2026-03\.entry\.csv:1\n$/, "the file and the line are still named")
   })
 })
