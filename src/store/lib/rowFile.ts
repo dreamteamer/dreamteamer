@@ -83,7 +83,7 @@ export function exactFile(d: Descriptor, file: string, id: string): boolean {
 
 // The cache of decoded files, least recently used first. BOUNDED BY BYTES, not by a count of files:
 // resolving references jumps between months, and a four-file limit made 1,000 such reads decode a file
-// each (1.2 s against 36 ms, `test/perf/rows-bench.ts`).
+// most times (670 decodes and 1.1 s, against 12 and 73 ms: `node test/perf/rows-bench.ts --cache`).
 const cache = new Map<string, { stamp: string; size: number; rows: Map<string, Fields> }>()
 let limit = 32 * 1024 * 1024
 const stats = { opens: 0, bytes: 0, rowsDecoded: 0, cachedBytes: 0 }
