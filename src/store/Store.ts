@@ -530,7 +530,7 @@ export class Store {
    * list-path reader: ONE directory walk for the whole collection (review finding 2:
    * per-id read() re-walked the dir — O(N²) lists, 46s at 3k records). A row collection is read file
    * by file with no id index, in the order its records would be walked as files (`rowsOf`); `within`,
-   * a prefix of the id up to a slash, skips every file no id starting with it can be in.
+   * a prefix of the id, skips every file no id starting with it can be in.
    */
   *readAll(
     collection: string,

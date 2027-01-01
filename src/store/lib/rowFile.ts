@@ -172,8 +172,8 @@ export function lineOf(d: Descriptor, file: string, id: string): number {
 }
 
 /**
- * Every row of the collection's folder `dir`, each file read once and no id index built. `within` (a
- * container prefix ending in `/`) skips the files no id that starts with it can be in; `seen` gets each
+ * Every row of the collection's folder `dir`, each file read once and no id index built. `within` (an
+ * id prefix) skips the files no id that starts with it can be in; `seen` gets each
  * file's mtime before it is read, for the id memo's key. The rows come IN THE ORDER A FOLDER OF FILES
  * WOULD BE WALKED, not file by file: an unsorted `dt list` is part of what a storage format may not
  * change, and the rows of `2026.<suffix>.csv` and `2026/03.<suffix>.csv` interleave in it. `onError`
@@ -182,7 +182,7 @@ export function lineOf(d: Descriptor, file: string, id: string): number {
 export function rowsOf(
   dir: string,
   d: Descriptor,
-  within?: string,
+  within = "",
   seen?: Map<string, number>,
   onError?: (file: string, e: Error) => void
 ): { id: string; file: string; fields: Fields }[] {
@@ -192,7 +192,9 @@ export function rowsOf(
   for (const file of walk(dir, seen)) {
     const rel = path.relative(dir, file).split(path.sep).join("/")
     const container = rel.slice(0, -tail.length)
-    if (!rel.endsWith(tail) || (within && !`${container}/`.startsWith(within))) continue
+    // a row's id is `<container>/<local id>`, and a local id holds no slash
+    const can = `${container}/`.startsWith(within) || `${container}/` === within.slice(0, within.lastIndexOf("/") + 1)
+    if (!rel.endsWith(tail) || !can) continue
     seen?.set(file, fs.statSync(file).mtimeMs)
     let rows = new Map<string, Fields>()
     try {

@@ -205,8 +205,10 @@ describe("a listing", () => {
     // a prefix up to a slash inside the container: `2026/` matches the rows of `2026.entry.csv` AND of `2026/03.entry.csv`
     assert.deepEqual(list("2026/"), { ids: ["2026/03/x", "2026/z"], opened: ["2026.entry.csv", "2026/03.entry.csv"] })
     cold()
-    // no slash: every file, as for any other condition
-    assert.equal(list("2026-0").opened.length, 8)
+    // no slash: the files whose container starts with it, and the one a prefix past its slash names
+    assert.ok(list("2026-0").opened.every(f => f.startsWith("2026-0")))
+    cold()
+    assert.deepEqual(list("2026/0").opened, ["2026.entry.csv", "2026/03.entry.csv"])
     const json = JSON.parse(fx.dt("list", E, "--where", '{"id":{"_starts_with":"2026-04/"}}', "--json").stdout)
     assert.deepEqual(
       json.map(r => [r.id, r.amount]),
