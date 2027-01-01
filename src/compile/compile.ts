@@ -1082,7 +1082,7 @@ export function compile(ws: Workspace): 0 {
     if (contributedBy.has(source.name) || extensionNames.has(source.name) || modulePresets.has(source.name)) continue
     if (kinds.some(k => fs.existsSync(stagedKindDir(source.root, k)))) continue
     // the workspace's own module before its first source: in a clone git kept none of init's empty folders.
-    // Anything beside its package.json is a source in the wrong place and still warns; with no workspace
+    // Anything beside its package.json may be a source in the wrong place, so it still warns; with no workspace
     // module the root is the whole repository, where a folder says nothing about sources.
     if (
       source.name === wsModuleNameOf() &&
