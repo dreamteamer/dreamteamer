@@ -6,7 +6,7 @@ import type { Store } from "../store/Store.ts"
 import { composeSubject } from "./composeSubject.ts"
 import { inProgress } from "../lib/git/inProgress.ts"
 import { parseRecordText } from "../record/parseRecordText.ts"
-import { pathToRecord } from "../record/pathToRecord.ts"
+import { driftedRecord, pathToRecord } from "../record/pathToRecord.ts"
 import { canonicalCollection } from "../record/ref.ts"
 import { relationsOf } from "../record/relationsOf.ts"
 import { splitRef } from "../record/splitRef.ts"
@@ -486,11 +486,14 @@ function sample(store: Store, repo: string, dirs: string[]): { cwd: string; rows
     // path follows BARE. Consume it here or the next iteration reads a path as a status code
     // — and worse, the old path never gets staged, so the commit keeps half a rename.
     const fromRel = status === "R" || status === "C" ? chunks[++i] : null
-    const rec = pathToRecord(descriptors, prefix + repoRel)
+    const drift = pathToRecord(descriptors, prefix + repoRel) ? null : driftedRecord(descriptors, prefix + repoRel)
+    const rec = drift ?? pathToRecord(descriptors, prefix + repoRel)
     if (!rec) continue
     // a row file is one record per row that differs between HEAD and disk, each with the file's path
-    if (isRows(descriptors.get(rec.collection))) {
-      for (const { collection, id, verb, was, now } of pendingRows(store, repoRel, repo))
+    const d = descriptors.get(rec.collection)
+    if (drift ? drift.rows : isRows(d)) {
+      const as = drift && { d: { ...d, storage: { ...d.storage, format: "csv" as const } }, container: drift.id }
+      for (const { collection, id, verb, was, now } of pendingRows(store, repoRel, repo, as || undefined))
         rows.push({ repoRel, fromRel: null, collection, id, verb, fields: { was, now } })
       continue
     }
@@ -501,7 +504,7 @@ function sample(store: Store, repo: string, dirs: string[]): { cwd: string; rows
     // only says what the letter is called here.
     let verb = VERB[status] ?? "set"
     if (verb === "set" && storageOf(descriptors.get(rec.collection)).format === "binary") verb = "replace"
-    rows.push({ repoRel, fromRel, ...rec, verb })
+    rows.push({ repoRel, fromRel, collection: rec.collection, id: rec.id, verb })
   }
   return { cwd, rows }
 }

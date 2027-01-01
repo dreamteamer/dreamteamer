@@ -1,3 +1,4 @@
+import { escapeRe } from "../lib/escapeRe.ts"
 import { recordIdOf } from "./idFromRecordPath.ts"
 import { placedChildAt } from "./lib/placedChildAt.ts"
 import { storageOf } from "./storageOf.ts"
@@ -34,4 +35,22 @@ export function pathToRecord(descriptors: Descriptors, relPath: string): { colle
   // for a row collection the id of the FILE, its container: the rows in it are read by the caller
   const id = recordIdOf(d, rest)
   return id === null ? null : { collection: d.name, id }
+}
+
+/**
+ * A record kept in the format its collection no longer says — the half of a format change `relocate`
+ * leaves for `dt commit` to publish (the files it removed, or wrote, in the other format): its
+ * collection, its id (a row file's: its container), and whether it is a row file.
+ */
+export function driftedRecord(
+  descriptors: Descriptors,
+  relPath: string
+): { collection: string; id: string; rows: boolean } | null {
+  for (const d of descriptors.values()) {
+    const { path: base, suffix, format, shape, runtime } = storageOf(d)
+    if (runtime || shape === "folder" || format === "binary" || !relPath.startsWith(base + "/")) continue
+    const m = new RegExp(`^(.+)\\.${escapeRe(suffix)}\\.(md|yaml|json|csv)$`).exec(relPath.slice(base.length + 1))
+    if (m && (m[2] === "csv") !== (format === "csv")) return { collection: d.name, id: m[1], rows: m[2] === "csv" }
+  }
+  return null
 }

@@ -109,6 +109,7 @@ const relocate = (fx: Fixture, c = E) => {
   assert.equal(r.code, 0, r.stderr)
   fx.store = new Store(fx.ws)
 }
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const rowIds = (fx: Fixture) => new Set([...fx.store.readAll(E)].map(r => r.id))
 
 describe("relocate: files to rows and back", () => {
@@ -208,6 +209,35 @@ describe("relocate: publishing", () => {
       new RegExp(`^dreamteamer: ${E} relocate ${N} record\\(s\\) to csv$`)
     )
     assert.equal(fx.git(["status", "--porcelain", "--", "data"]), "")
+  })
+
+  test("without auto-commit, dt commit <c> publishes the whole move, each way: the old format's files go too", () => {
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: { [E]: { ...entries("yaml"), fields: { name: { type: "string" }, date: { type: "date" } } } },
+    })
+    for (const [name, date] of [
+      ["a", "2026-01-02"],
+      ["b", "2026-01-03"],
+      ["c", "2026-02-04"],
+    ])
+      fx.store.add(E, { name, date })
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "seed"])
+    for (const format of ["csv", "yaml"]) {
+      declare(fx, format, E, { ...entries(format), fields: { name: { type: "string" }, date: { type: "date" } } })
+      fx.git(["add", "-A", "modules", ".gitattributes"])
+      fx.git(["commit", "-qm", `declare ${format}`])
+      relocate(fx)
+      const dry = fx.dt("commit", E, "--dry-run")
+      // each record's old form going and new form coming is one record changed: the report folds the pair
+      for (const part of [/\b3 rm\b/, /\b3 add\b/, /ledger\/entries: 3 updated/])
+        assert.match(dry.stdout, part, `${format}: the move is pending whole: ${dry.stdout}${dry.stderr}`)
+      const r = fx.dt("commit", E, "-m", `to ${format}`)
+      assert.equal(r.code, 0, r.stderr)
+      assert.equal(fx.git(["status", "--porcelain", "--", "data"]), "", `${format}: nothing left pending`)
+      assert.deepEqual([...fx.store.readAll(E)].map(x => x.id).sort(), ["2026-01/a", "2026-01/b", "2026-02/c"])
+    }
   })
 })
 

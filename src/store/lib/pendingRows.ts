@@ -60,9 +60,14 @@ export function textAt(cwd: string, rev: string, repoRel: string): string | null
  * workspace), each with its full id: decoded from the file at HEAD and on disk. Opens that file only.
  * A path that is not a row file has none.
  */
-export function pendingRows(store: Store, repoRel: string, repo = "."): (RowChange & { collection: string })[] {
+export function pendingRows(
+  store: Store,
+  repoRel: string,
+  repo = ".",
+  as?: { d: Descriptor; container: string } // a row file its collection no longer keeps rows in
+): (RowChange & { collection: string })[] {
   const file = path.resolve(store.root, repo, repoRel)
-  const at = rowFilesOf(store)(file)
+  const at = as ?? rowFilesOf(store)(file)
   if (!at) return []
   const now = fs.existsSync(file) ? readText(file) : null
   return diffRows(at.d, textAt(path.resolve(store.root, repo), "HEAD", repoRel), now).map(r => ({
