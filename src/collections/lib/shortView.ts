@@ -7,7 +7,7 @@ import type { Store } from "../../store/Store.ts"
 import type { Descriptor, Field } from "../../types.ts"
 
 export const SHORT_VIEW_NOTE =
-  "# What a write needs. --full: the compiled file · --json: everything\n# `editable: false`: a command writes the field · `editable: create`: set when the record is added, not after"
+  "# What a write needs. --full: the compiled file · --json: everything\n# `editable: false`: a command writes the field · `editable: create`: set when the record is added, not after\n# `constraints`, where there are any, can ask for more than `add` names"
 
 /** A field nobody sets by hand: a mirror, one the engine stores, one computed on read. */
 const isReadOnly = (f: Field): boolean => Boolean(f.mirror_of || f.derived || f.virtual)
@@ -36,9 +36,12 @@ function definition(f: Field, supplied: Partial<Field> = {}): Field {
 function askedByConstraints(store: Store, d: Descriptor, given: string[]): string[] {
   const check = store.ajv.compile(jsonSchemaOf(d))
   if (!d.constraints || check(Object.fromEntries(given.map(name => [name, ""])))) return []
-  return check.errors
-    .filter(e => e.keyword === "required" && e.instancePath === "")
-    .map(e => String(e.params.missingProperty))
+  return (
+    check.errors
+      // a branch of a choice is not an answer: the writer picks which of the fields to give
+      .filter(e => e.keyword === "required" && e.instancePath === "" && !/\/(anyOf|oneOf)\//.test(e.schemaPath))
+      .map(e => String(e.params.missingProperty))
+  )
 }
 
 /** Where a record written by hand goes: inside its parent's folder when it is stored under one. */
@@ -72,7 +75,6 @@ function addLine(store: Store, d: Descriptor, writable: [string, Field][]): stri
     ...(titled ? [`"<${title}>"`] : []),
     ...required.map(([name]) => `--${name} <${name}>`),
     ...(makesId ? [] : ["--id <id>"]),
-    ...(d.constraints ? ["# `constraints` may ask for more"] : []),
   ].join(" ")
 }
 

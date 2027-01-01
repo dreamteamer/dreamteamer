@@ -51,6 +51,31 @@ const COLLECTIONS = {
       blank: { type: "string", description: "Its display is empty.", display: null },
     },
   },
+  // one field OR another, one of them an object: the writer picks, so the line names neither
+  sheets: {
+    constraints: [{ anyOf: [{ required: ["link"] }, { required: ["cells"] }] }],
+    fields: {
+      name: { type: "string", required: true },
+      link: { type: "string" },
+      cells: { type: "object", fields: { a1: { type: "string" } } },
+    },
+  },
+  // a constraint the line already answers, and a default row that lacks a field of the row's own
+  tours: {
+    constraints: [{ if: { not: { required: ["guide"] } }, then: { required: ["backup"] } }],
+    fields: {
+      name: { type: "string", required: true },
+      guide: { type: "string", required: true },
+      backup: { type: "string" },
+      hour: { type: "string" },
+      stops: {
+        type: "object",
+        many: true,
+        default: [{ place: "here" }],
+        fields: { place: { type: "string" }, hour: { type: "string", required: true } },
+      },
+    },
+  },
   // stored inside its parent's folder, and not addable by a command
   kids: {
     storage: { under: { parent: "shelf", subfolder: "kids" } },
@@ -153,7 +178,10 @@ describe("dt get collections/<c>: the short view", () => {
     const f = view("calls").fields
     assert.deepEqual(f.blank, { type: "string", description: "Its display is empty." })
     assert.equal(f.maker.editable, "create")
-    assert.match(text("calls"), /^# What a write needs\..*\n# `editable: false`:.*`editable: create`:/)
+    assert.match(
+      text("calls"),
+      /^# What a write needs\..*\n# `editable: false`:.*`editable: create`:.*\n# `constraints`/
+    )
   })
 
   test("says what nobody sets by hand, and where to set it instead", () => {
@@ -181,8 +209,10 @@ describe("dt get collections/<c>: the short view", () => {
 
   test("the add line is one the verb accepts", () => {
     const add = (c: string) => view(c).add
-    assert.equal(add("runs"), 'dt add runs "<name>" # `constraints` may ask for more')
-    assert.equal(add("calls"), 'dt add calls "<name>" --choice <choice> # `constraints` may ask for more')
+    assert.equal(add("runs"), 'dt add runs "<name>"')
+    assert.equal(add("calls"), 'dt add calls "<name>" --choice <choice>')
+    assert.equal(add("sheets"), 'dt add sheets "<name>"')
+    assert.equal(add("tours"), 'dt add tours "<name>" --guide <guide>')
     assert.match(add("kids"), /^write data\/racks\/<shelf>\/kids\/<id>\.kid\.md by hand.*`steps`/)
     assert.equal(add("scans"), "dt add scans <id> --from <path>")
     assert.equal(add("marks"), "dt add marks --run <run>")
