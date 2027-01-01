@@ -58,7 +58,8 @@ Beyond the suite, it is still worth watching a change work end to end the way a 
 cd "$(mktemp -d)" && git init -q && npm init -y
 npm install /path/to/your/dreamteamer
 npx dreamteamer init          # skeleton, install, compile, check, one commit
-npx dreamteamer add notes --title "does it work"
+npx dreamteamer add collections --name notes --description "A thought."
+npx dreamteamer add notes --name "does it work"
 ```
 
 If a change can't be demonstrated that way, that's usually a sign the change is in the wrong place.

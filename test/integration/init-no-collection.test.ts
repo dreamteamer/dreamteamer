@@ -120,15 +120,24 @@ describe("a fresh workspace", () => {
       if (d.isDirectory()) fs.rmSync(path.join(wm, d.name), { recursive: true })
     fs.mkdirSync(path.join(wm, "docs"))
     assert.match(dt(root, "compile").out, /module "default".*contributed no recognised sources/)
+    fs.rmSync(path.join(wm, "docs"), { recursive: true })
+    fs.writeFileSync(path.join(wm, "recipes.collection.yaml"), "name: recipes\n")
+    assert.match(dt(root, "compile").out, /module "default".*contributed no recognised sources/, "a loose file")
   })
 
-  test("with its sources at the root (no workspace module), the same", () => {
+  test("with its sources at the root (no workspace module), the same, and so is its clone", () => {
     const root = folder({ workspace_module: false })
     const r = dt(root, "init")
     assert.equal(r.code, 0, r.out)
     assert.deepEqual(descriptors(root), [])
     assert.deepEqual(own(root), [])
     assert.equal(dt(root, "check").code, 0)
+    const clone = path.join(SANDBOX, `clone-${++n}`)
+    git(SANDBOX, ["clone", "-q", root, clone])
+    link(clone)
+    const c = dt(clone, "compile")
+    assert.equal(c.code, 0, c.out)
+    assert.doesNotMatch(c.out, /contributed no recognised sources/, c.out)
   })
 
   test("takes its first collection from a person, and a record in it", () => {
@@ -211,5 +220,17 @@ describe("a workspace that already has the starter of an earlier engine", () => 
     assert.match(r.out, /name collision on collection "notes"/)
     const after = bytes(root)
     for (const f of ["package.json", STARTER, RECORD]) assert.equal(after[f], before[f], f)
+  })
+
+  test("removed with `dt rm`, as UPDATING.md says, it makes way for that module, in a clone as well", () => {
+    const root = withStarter()
+    git(root, ["rm", "-rq", "data/notes"])
+    git(root, ["commit", "-qm", "no notes"])
+    const rm = dt(root, "rm", "collections/notes")
+    assert.equal(rm.code, 0, rm.out)
+    const r = dt(root, "install", "@probe/collide", "--from", REG)
+    assert.equal(r.code, 0, r.out)
+    assert.equal(git(root, ["ls-files", STARTER]), "", "the removal is committed, so a clone has one `notes`")
+    assert.equal(dt(root, "check").code, 0)
   })
 })

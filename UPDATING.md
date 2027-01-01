@@ -28,8 +28,8 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 - **A workspace you already have is not changed.** Nothing removes or rewrites a `notes` collection or a record in it: not the upgrade, not `dt compile`, not `dt init` run again.
 - **`dt init` run again no longer brings back a starter you deleted,** and no longer commits an edit of yours to it.
-- **A module that ships `notes` is still refused while the workspace keeps its own,** naming both files. If yours is the old starter and holds nothing you want, delete the file, `dt compile`, and install.
-- A clone of a workspace with no source yet compiles without the "contributed no recognised sources" warning.
+- **A module that ships `notes` is still refused while the workspace keeps its own.** If yours is the old starter and holds no note you want, `dt rm collections/notes`, which commits itself, and install. Deleting the file by hand works too, once you commit the deletion: until then a clone still has both and does not compile.
+- A clone of a workspace with no source yet, where git kept none of the empty folders, compiles without the "contributed no recognised sources" warning.
 
 **Nothing to do** in an existing workspace. A script that ran `dt init` and then wrote to `notes` creates the collection first.
 
