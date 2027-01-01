@@ -22,6 +22,17 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## 0.61.0 — `dt init` creates no collection
+
+**A new workspace starts with no collection of its own.** `dt init` used to write `modules/default/collections/notes.collection.yaml`, a starter to rename or replace. It took a name a module may own, so installing a module that ships `notes` was refused in every new workspace. Now `init` writes no collection, and everything else as before. The first collection is yours (`dt add collections --name <name>`) or a module's (`dt install <package>`).
+
+- **A workspace you already have is not changed.** Nothing removes or rewrites a `notes` collection or a record in it: not the upgrade, not `dt compile`, not `dt init` run again.
+- **`dt init` run again no longer brings back a starter you deleted,** and no longer commits an edit of yours to it.
+- **A module that ships `notes` is still refused while the workspace keeps its own.** If yours is the old starter and you want none of its notes, remove any it holds and commit that, then `dt rm collections/notes`, which commits itself, and install. Deleting the file by hand works too, once you commit the deletion: until then a clone still has both and does not compile.
+- A clone of a workspace with no source yet, where git kept none of the empty folders, compiles without the "contributed no recognised sources" warning.
+
+**Nothing to do** in an existing workspace. A script that ran `dt init` and then wrote to `notes` creates the collection first.
+
 ## 0.60.0 — row collections: `storage.format: csv`
 
 **A collection can keep its records as rows of CSV files.** `storage.format: csv` makes each record one line of a file, and the id names the file: `ledger/entries/2026-03/bread` is the row `bread` of `data/ledger/entries/2026-03.entry.csv`, so an id template like `'{{ date | date:YYYY-MM }}/{{ name | slug }}'` keeps one file per month. Every verb works on a row as on a file record (`list`, `get`, `add`, `set`, `rm`, `rename`, `check`, `commit`, `history`, `diff`, `revert`, the field verbs, `relocate`), or is refused with the reason: compile refuses `shape: folder`, `storage.under`, a body field, `accept` and `max_bytes` on a row collection, and a row collection as another's `under` parent. An id with no `/` has no file to live in and is refused.

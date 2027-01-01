@@ -83,7 +83,9 @@ export function firstRunSmoke(tarball: string, version?: string): void {
     // ⚠ VERB-FIRST since 0.12.0. This step kept the collection-first spelling and CI was red on every
     // push since 0.12.1 (2026-08-22) — six releases — because `release` is a separate workflow and it
     // was green. Verified against the packed tarball, not assumed.
-    dt("add", "notes", "--title", "smoke")
+    // init seeds no collection: the first one is the person's
+    dt("add", "collections", "--name", "notes", "--description", "A smoke collection.")
+    dt("add", "notes", "--name", "smoke")
     dt("list", "notes")
     dt("check")
 

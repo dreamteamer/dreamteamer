@@ -1,5 +1,5 @@
 name: notes
-description: A note — the same name the init skeleton's starter collection uses, so compile refuses the pair.
+description: A note — a name a workspace may keep for itself, and then compile refuses the pair.
 storage:
   path: notes
   format: md

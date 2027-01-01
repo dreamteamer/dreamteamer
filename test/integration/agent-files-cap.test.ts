@@ -64,7 +64,7 @@ describe("the cap on a collection's one line", () => {
   test("a collection an installed package ships is named with its package: update it, not shorten it", () => {
     const ws = workspace({ compile: false })
     const dir = installFixture(ws.root, "probe-collide")
-    // the fixture package ships a `notes` that collides with the starter one: ship this instead
+    // ship this instead of the fixture package's own `notes`
     fs.rmSync(path.join(dir, "collections", "notes.collection.yaml"))
     const p = pair(200)
     fs.writeFileSync(

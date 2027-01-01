@@ -1081,6 +1081,14 @@ export function compile(ws: Workspace): 0 {
   for (const source of sources) {
     if (contributedBy.has(source.name) || extensionNames.has(source.name) || modulePresets.has(source.name)) continue
     if (kinds.some(k => fs.existsSync(stagedKindDir(source.root, k)))) continue
+    // the workspace's own module before its first source: in a clone git kept none of init's empty folders.
+    // Anything beside its package.json may be a source in the wrong place, so it still warns; with no workspace
+    // module the root is the whole repository, where a folder says nothing about sources.
+    if (
+      source.name === wsModuleNameOf() &&
+      (!config.workspace_module || fs.readdirSync(source.root).every(f => f === "package.json" || f === ".DS_Store"))
+    )
+      continue
     console.warn(
       `⚠ module "${source.name}" (${rel(source.root)}) contributed no recognised sources — its folder names must match a known kind (${kinds.join(", ")}) or it must ship a UI bundle at ui/app.js`
     )

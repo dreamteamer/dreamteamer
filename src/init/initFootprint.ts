@@ -17,6 +17,5 @@ export function initFootprint(block: DreamteamerBlock, flags: Flags = {}) {
     block.data_path,
     ...SKELETON_KINDS.map(k => `${base}/${k}`),
     ...(wm ? [`${base}/package.json`] : []),
-    `${base}/collections/notes.collection.yaml`,
   ]
 }

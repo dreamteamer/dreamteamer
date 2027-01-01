@@ -31,8 +31,9 @@ One command does all of it — what it changes, what it refuses and how it resum
 · `npx dreamteamer check`.
 
 `init` writes the `dreamteamer` block into `package.json` (the workspace manifest —
-`collections.md`), a workspace module at `modules/default/` with a starter `notes` collection,
-`.env.example`, and a `.gitignore` covering the build output. `compile` is what makes it real: the
+`collections.md`), an empty workspace module at `modules/default/`, `.env.example`, and a
+`.gitignore` covering the build output. It creates no collection: what the workspace keeps comes from
+the interview below, or from a module `dt install` adds. `compile` is what makes it real: the
 runtime under `.dreamteamer/`, the harness folders, and the root `CLAUDE.md`/`AGENTS.md`/`GEMINI.md`
 whose orientation block every future agent session reads — which is how the next session finds
 this skill without being told. Those three files are compiled, never committed; the workspace's

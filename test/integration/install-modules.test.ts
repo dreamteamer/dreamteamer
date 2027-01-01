@@ -8,7 +8,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { spawnSync } from "node:child_process"
-import { workspace, ENGINE_ROOT, git, treeHash, readFile } from "../helpers/ws.ts"
+import { workspace, ENGINE_ROOT, git, ownNotes, treeHash, readFile } from "../helpers/ws.ts"
 import { buildRegistry } from "../fixtures/registry/build.ts"
 import { openWorkspace } from "../../src/api.ts"
 import { installModules } from "../../src/install/installModules.ts"
@@ -40,8 +40,8 @@ const run = (root, args, env = {}) => {
   return { code: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", home }
 }
 /** A compiled fixture whose engine is a file: dependency, so npm resolves everything from disk. */
-function offline() {
-  const ws = workspace()
+function offline(opts: Parameters<typeof workspace>[0] = {}) {
+  const ws = workspace(opts)
   const pkgFile = path.join(ws.root, "package.json")
   const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8"))
   pkg.dependencies = { ...pkg.dependencies, dreamteamer: `file:${ENGINE_ROOT}` }
@@ -138,9 +138,9 @@ describe("dt install <spec> — closure, compile, safe setup, scoped commit", ()
   })
 
   test("when the restoring npm itself fails after a compile refusal, the message says what is NOT restored instead of claiming the pre-image", async () => {
-    const ws = offline()
+    const ws = offline({ collections: ownNotes() })
     assert.equal(run(ws.root, ["install", "@fix/b", "--from", REG]).code, 0)
-    // a package whose compile will refuse (a collection colliding with the skeleton's), and an npm that fails on the restore
+    // a package whose compile will refuse (a collection colliding with the workspace's own), and an npm that fails on the restore
     const handle = await openWorkspace(ws.root)
     const npm = (() => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dt-npm-"))
@@ -174,7 +174,7 @@ describe("dt install <spec> — closure, compile, safe setup, scoped commit", ()
   })
 
   test("a compile refusal restores package.json, the lockfile and node_modules, and says so", () => {
-    const ws = offline()
+    const ws = offline({ collections: ownNotes() })
     assert.equal(run(ws.root, ["install", "@fix/b", "--from", REG]).code, 0)
     const pkg = readFile(ws.root, "package.json"),
       lock = readFile(ws.root, "package-lock.json")

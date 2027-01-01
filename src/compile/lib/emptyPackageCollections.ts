@@ -11,10 +11,9 @@ import type { ModuleRow } from "./types.ts"
  * The collections the listing NAMES instead of giving a line: every module that defines or overlays one
  * is an installed package, its records are files in a folder of this workspace's own repository, and
  * that folder holds no record. A collection of the workspace's own (or one it overlays) always keeps its
- * line — the operator wrote it to be used, and a fresh workspace's starter collection is empty by
- * definition — and so does one whose emptiness this machine cannot read the same way every other does:
- * runtime storage, records placed under a parent's folder, an env-pointed or external root, another
- * repository.
+ * line — the operator wrote it to be used, and it is empty until its first record — and so does one whose
+ * emptiness this machine cannot read the same way every other does: runtime storage, records placed under
+ * a parent's folder, an env-pointed or external root, another repository.
  *
  * ⚠ This reads `data/`, which the listing otherwise never does, so the root files no longer diff only
  * when the schema changes: a collection's first record brings its line back on the next compile. That is

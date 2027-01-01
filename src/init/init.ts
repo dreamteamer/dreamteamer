@@ -24,32 +24,6 @@ media/
 .cache/
 `
 
-/**
- * A brand-new workspace with no collections gives a user nothing to run, and makes `compile` warn
- * that the module `init` just created "contributed no recognised sources" — a warning about its own
- * output, which reads as a broken install. One starter collection answers both. `notes` is
- * deliberately the most generic thing a workspace can hold.
- */
-const STARTER_COLLECTION = `name: notes
-record_title: '{{ title }}'
-description: A dated note — the starter collection init seeds, to rename or replace with what this workspace actually keeps.
-ids:
-  from: '{{ created | date }}--{{ title | slug }}'
-  pattern: ^\\d{4}-\\d{2}-\\d{2}--[a-z0-9-]+$
-fields:
-  title:
-    type: string
-    required: true
-    description: What this note is called.
-  body:
-    type: markdown
-    body: true
-    description: The note itself.
-display:
-  nav:
-    icon: sticky_note_2
-`
-
 const ENV_EXAMPLE = `# secrets for skills and modules go here (copy to .env; .env is never committed).
 # modules declare the env keys they require in their package.json dreamteamer.env list.
 `
@@ -102,10 +76,8 @@ export function init({ flags = {} as Flags, root = process.cwd(), commit = true 
       )
     }
   }
-  // one starter collection, so `compile` has something to report instead of warning about the
-  // empty module it just made, and so a fresh workspace has something to run.
-  const starter = path.join(systemRoot, "collections", "notes.collection.yaml")
-  if (!fs.existsSync(starter)) fs.writeFileSync(starter, STARTER_COLLECTION)
+  // NO collection is seeded: what a workspace keeps is its owner's to say. The starter `notes` init used
+  // to write took a name a module may own, and `dt install` of that module was refused in every new workspace.
   fs.mkdirSync(path.join(root, dataPath), { recursive: true })
   // NO `state/` is created. It was decision-4's home for operational records — runs, triggers,
   // registries, cursors — and every one of those seven collections has since been deleted. When a
@@ -144,7 +116,6 @@ export function init({ flags = {} as Flags, root = process.cwd(), commit = true 
     ".env.example",
     ".vscode/extensions.json",
     ...(wm ? [path.join("modules", wm, "package.json")] : []),
-    path.relative(root, starter),
   ].filter(f => fs.existsSync(path.join(root, f)))
   try {
     // stdio ignored on purpose: this whole block is best-effort, and execFileSync forwards the
