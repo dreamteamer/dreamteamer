@@ -239,6 +239,23 @@ describe("relocate: publishing", () => {
       assert.deepEqual([...fx.store.readAll(E)].map(x => x.id).sort(), ["2026-01/a", "2026-01/b", "2026-02/c"])
     }
   })
+
+  test("a row added in the new format before the relocate, in a container that sorts last: the relocate completes", () => {
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: { [E]: { ...entries("yaml"), fields: { name: { type: "string" }, date: { type: "date" } } } },
+    })
+    for (const date of ["2026-01-02", "2026-02-03", "2026-03-04"]) fx.store.add(E, { name: `n${date}`, date })
+    declare(fx, "csv", E, { ...entries("csv"), fields: { name: { type: "string" }, date: { type: "date" } } })
+    assert.equal(fx.dt("add", E, "--name", "fresh", "--date", "2026-03-09").code, 0)
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "mixed"])
+    const dry = dryRun(fx)
+    assert.equal(dry.code, 0, dry.stderr)
+    assert.deepEqual(dry.plan.problems, [])
+    relocate(fx)
+    assert.equal([...fx.store.readAll(E)].length, 4)
+  })
 })
 
 describe("relocate: what cannot be carried, and refusals", () => {

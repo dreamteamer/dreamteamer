@@ -14,7 +14,7 @@ import { walk } from "../lib/walk.ts"
 import { atomicWrite } from "../lib/atomicWrite.ts"
 import { escapeRe } from "../lib/escapeRe.ts"
 import { serialize } from "../record/serialize.ts"
-import { columnsOf, encodeRows } from "../record/rowsCsv.ts"
+import { columnsOf, encodeRows, sameJson, sortKeys } from "../record/rowsCsv.ts"
 import { storageOf } from "../record/storageOf.ts"
 import { fieldsOf, storedFieldsOf, targetsOf } from "../record/descriptor.ts"
 import type { Descriptor, Fields, Storage } from "../types.ts"
@@ -65,16 +65,6 @@ export function readAs(store: Store, collection: string, formats: Format[]): Map
   return out
 }
 
-const sortKeys = (v: unknown): unknown =>
-  Array.isArray(v)
-    ? v.map(sortKeys)
-    : v && typeof v === "object"
-      ? Object.fromEntries(
-          Object.keys(v)
-            .sort()
-            .map(k => [k, sortKeys((v as Fields)[k])])
-        )
-      : v
 /** A record without its explicit nulls: a row cannot hold one, so it reads back as absent. */
 const clean = (f: Fields): Fields => Object.fromEntries(Object.entries(f).filter(([, v]) => v !== null))
 /** Six decimal places, exactly: a decimal-string amount never passes through a float. */
@@ -210,7 +200,8 @@ export function relocateFormat(store: Store, collection: string, dryRun: boolean
       }
       store._idsCache.delete(collection)
       const after = manifestOf(d, readAs(store, collection, [format]).values())
-      if (JSON.stringify(after) !== JSON.stringify(before))
+      // compared as values: `before` read the new format's records first, so its keys are in another order
+      if (!sameJson(after, before))
         throw new Error(`relocate undone: the records read back differ from the records before — nothing was changed`)
     } catch (e) {
       rollback()

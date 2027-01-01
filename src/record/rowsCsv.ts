@@ -49,7 +49,8 @@ export function columnsOf(d: Descriptor): CsvColumn[] {
   return Object.keys(storedFieldsOf(d)).map(name => ({ name, kind: KINDS[String(props[name]?.type)] ?? "json" }))
 }
 
-const sortKeys = (v: unknown): unknown =>
+/** `v` with every object's keys in sorted order, so that its JSON does not depend on the order they were set in. */
+export const sortKeys = (v: unknown): unknown =>
   Array.isArray(v)
     ? v.map(sortKeys)
     : v && typeof v === "object"
@@ -59,6 +60,8 @@ const sortKeys = (v: unknown): unknown =>
             .map(k => [k, sortKeys((v as Record<string, unknown>)[k])])
         )
       : v
+/** Are `a` and `b` the same JSON, whatever order their keys were set in? */
+export const sameJson = (a: unknown, b: unknown): boolean => JSON.stringify(sortKeys(a)) === JSON.stringify(sortKeys(b))
 
 const quote = (s: string): string => `"${s.replace(/"/g, '""')}"`
 const ESC: Record<string, string> = { "\\": "\\\\", "\n": "\\n", "\r": "\\r" }
