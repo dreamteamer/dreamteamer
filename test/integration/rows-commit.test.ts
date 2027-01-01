@@ -318,3 +318,13 @@ describe("a .csv in a file collection's folder that is not a row file", () => {
     assert.equal(r.code, 0, r.stderr)
   })
 })
+
+test("commit, changes and add-field name the row file they cannot read, and its line", () => {
+  const fx = seeded()
+  fs.appendFileSync(file(fx, E, "2026-03"), "<<<<<<< ours\n")
+  for (const args of [["commit", "--dry-run"], ["changes"], ["add-field", E, "--name", "extra", "--type", "string"]]) {
+    const r = fx.dt(...args)
+    assert.notEqual(r.code, 0, args.join(" "))
+    assert.match(r.stderr, /2026-03\.entry\.csv: line \d+: an unresolved merge conflict/, args.join(" "))
+  }
+})

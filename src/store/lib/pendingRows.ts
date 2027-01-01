@@ -70,7 +70,13 @@ export function pendingRows(
   const at = as ?? rowFilesOf(store)(file)
   if (!at) return []
   const now = fs.existsSync(file) ? readText(file) : null
-  return diffRows(at.d, textAt(path.resolve(store.root, repo), "HEAD", repoRel), now).map(r => ({
+  let changed: RowChange[]
+  try {
+    changed = diffRows(at.d, textAt(path.resolve(store.root, repo), "HEAD", repoRel), now)
+  } catch (e) {
+    throw new Error(`${path.relative(process.cwd(), file)}: ${(e as Error).message}`, { cause: e })
+  }
+  return changed.map(r => ({
     ...r,
     collection: at.d.name,
     id: `${at.container}/${r.id}`,
