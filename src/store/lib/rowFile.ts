@@ -120,7 +120,7 @@ export function readRows(d: Descriptor, file: string): Map<string, Fields> {
   const stamp = `${s.ino}:${s.size}:${s.mtimeMs}:${JSON.stringify(columns)}`
   const hit = cache.get(file)
   drop(file)
-  const entry = hit?.stamp === stamp ? hit : { stamp, size: s.size, rows: decode(file, columns) }
+  const entry = hit?.stamp === stamp ? hit : { stamp, size: s.size, rows: decode(file, d) }
   cache.set(file, entry) // most recently used last
   stats.cachedBytes += entry.size
   for (const f of cache.keys()) {
@@ -130,10 +130,20 @@ export function readRows(d: Descriptor, file: string): Map<string, Fields> {
   return entry.rows
 }
 
-function decode(file: string, columns: ReturnType<typeof columnsOf>): Map<string, Fields> {
-  const rows = decodeRows(readText(file), columns)
+function decode(file: string, d: Descriptor): Map<string, Fields> {
+  const { rows } = decodeFile(d, file)
   stats.rowsDecoded += rows.length
   return new Map(rows.map(r => [r.id, r.fields]))
+}
+
+/** A file's text and its rows in file order, read once; a file that will not decode throws naming it. */
+export function decodeFile(d: Descriptor, file: string): { text: string; rows: CsvRow[] } {
+  const text = readText(file)
+  try {
+    return { text, rows: decodeRows(text, columnsOf(d)) }
+  } catch (e) {
+    throw new Error(`${path.relative(process.cwd(), file)}: ${(e as Error).message}`, { cause: e })
+  }
 }
 
 /** One row's fields, a copy. */
@@ -149,7 +159,7 @@ export const hasRow = (d: Descriptor, file: string, id: string): boolean =>
 
 /** The 1-based line a row starts on, or 0. For a message, never for identity. */
 export function lineOf(d: Descriptor, file: string, id: string): number {
-  return decodeRows(readText(file), columnsOf(d)).find(r => r.id === localOf(id))?.line ?? 0
+  return decodeFile(d, file).rows.find(r => r.id === localOf(id))?.line ?? 0
 }
 
 /**
@@ -157,13 +167,15 @@ export function lineOf(d: Descriptor, file: string, id: string): number {
  * container prefix ending in `/`) skips the files no id that starts with it can be in; `seen` gets each
  * file's mtime before it is read, for the id memo's key. The rows come IN THE ORDER A FOLDER OF FILES
  * WOULD BE WALKED, not file by file: an unsorted `dt list` is part of what a storage format may not
- * change, and the rows of `2026.<suffix>.csv` and `2026/03.<suffix>.csv` interleave in it.
+ * change, and the rows of `2026.<suffix>.csv` and `2026/03.<suffix>.csv` interleave in it. `onError`
+ * skips a file that will not decode instead of throwing, for the readers that must survive one.
  */
 export function rowsOf(
   dir: string,
   d: Descriptor,
   within?: string,
-  seen?: Map<string, number>
+  seen?: Map<string, number>,
+  onError?: (file: string, e: Error) => void
 ): { id: string; file: string; fields: Fields }[] {
   if (!fs.existsSync(dir)) return []
   const tail = `.${storageOf(d).suffix}.csv`
@@ -173,8 +185,14 @@ export function rowsOf(
     const container = rel.slice(0, -tail.length)
     if (!rel.endsWith(tail) || (within && !`${container}/`.startsWith(within))) continue
     seen?.set(file, fs.statSync(file).mtimeMs)
-    for (const [local, fields] of readRows(d, file))
-      out.push({ id: `${container}/${local}`, file, fields: structuredClone(fields) })
+    let rows = new Map<string, Fields>()
+    try {
+      rows = readRows(d, file)
+    } catch (e) {
+      if (!onError) throw e
+      onError(file, e as Error)
+    }
+    for (const [local, fields] of rows) out.push({ id: `${container}/${local}`, file, fields: structuredClone(fields) })
   }
   const key = (id: string): string[] => id.split("/").map((s, i, all) => (i === all.length - 1 ? s + tail : s))
   return out.sort((a, b) => walkOrder(key(a.id), key(b.id)))
@@ -198,15 +216,22 @@ function replaceFile(file: string, text: string): void {
   drop(file)
 }
 
-/** Read a file's rows from disk, never from the cache, map them, write it canonical; hand back the undo. */
-function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => CsvRow[]): Undo {
-  const columns = columnsOf(d)
-  const previous = fs.existsSync(file) ? readText(file) : null
-  const text = encodeRows(columns, fn(previous === null ? [] : decodeRows(previous, columns)))
+/** Every row file under the folder `dir`, none of them read. */
+export const rowFilesIn = (dir: string, d: Descriptor): string[] =>
+  fs.existsSync(dir) ? [...walk(dir)].filter(f => f.endsWith(`.${storageOf(d).suffix}.csv`)) : []
+
+/**
+ * Read a file's rows from disk, never from the cache — decoded under `readAs`, the descriptor the file
+ * was written under, when a field verb has just changed `d` — map them, write it canonical under `d`;
+ * hand back the undo.
+ */
+function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => CsvRow[], readAs = d): Undo {
+  const previous = fs.existsSync(file) ? decodeFile(readAs, file) : null
+  const text = encodeRows(columnsOf(d), fn(previous ? previous.rows : []))
   fs.mkdirSync(path.dirname(file), { recursive: true })
   replaceFile(file, text)
   return () => {
-    if (previous !== null) return replaceFile(file, previous)
+    if (previous !== null) return replaceFile(file, previous.text)
     fs.rmSync(file, { force: true })
     drop(file)
   }
@@ -239,12 +264,10 @@ export function writeRows(d: Descriptor, file: string, changes: Map<string, Fiel
   return rewriteRows(d, file, (fields, local) => (byLocal.has(local) ? (byLocal.get(local) as Fields | null) : fields))
 }
 
-/** Map every row of a file (`null` drops it) and write the file canonical, in one write. */
-export function rewriteRows(d: Descriptor, file: string, fn: (fields: Fields, localId: string) => Fields | null): Undo {
-  return rewrite(d, file, rows =>
-    rows.flatMap(r => {
-      const fields = fn(r.fields, r.id)
-      return fields ? [{ id: r.id, fields }] : []
-    })
-  )
+type RowMap = (fields: Fields, localId: string) => Fields | null
+
+/** Map every row of a file (`null` drops it) and write the file canonical, in one write; `readAs` as for `rewrite`. */
+export function rewriteRows(d: Descriptor, file: string, fn: RowMap, readAs = d): Undo {
+  const map = (rows: CsvRow[]) => rows.map(r => ({ id: r.id, fields: fn(r.fields, r.id) })).filter(r => r.fields)
+  return rewrite(d, file, map as (rows: CsvRow[]) => CsvRow[], readAs)
 }

@@ -17,7 +17,7 @@ import { discoverModules } from "../workspace/discoverModules.ts"
 import { kindDir } from "../compile/kindDir.ts"
 
 /** `<id>.<suffix>.<ext>` — the shape every text record file has (a dotfile never is one). */
-const RECORD_FILE = /^[^.][^/]*\.[A-Za-z][\w-]*\.(md|ya?ml|json)$/
+const RECORD_FILE = /^[^.][^/]*\.[A-Za-z][\w-]*\.(md|ya?ml|json|csv)$/
 const subdirs = (abs: string): string[] => {
   try {
     return fs

@@ -8,7 +8,7 @@ import { IN_NODE_MODULES } from "../lib/consts.ts"
 import { viewSources } from "./lib/viewSources.ts"
 import type { Store } from "../store/Store.ts"
 import { isRuntime } from "../record/descriptor.ts"
-import { idFromRecordPath } from "../record/idFromRecordPath.ts"
+import { recordIdOf } from "../record/idFromRecordPath.ts"
 import { baseNameOf, defaultStoragePath, namespaceOf } from "../record/namespace.ts"
 import { singular } from "../lib/singular.ts"
 import { storageOf } from "../record/storageOf.ts"
@@ -314,7 +314,7 @@ export function renameCollection(ws: Workspace, store: Store, oldName: string, n
         // record's extension is its own, and a re-suffix must not rename it into another format.
         const old = { storage: { ...storageOf(d), suffix: oldSuffix } }
         for (const file of walk(newDir)) {
-          const id = idFromRecordPath(old as unknown as Descriptor, path.relative(newDir, file))
+          const id = recordIdOf(old as unknown as Descriptor, path.relative(newDir, file))
           if (id === null) continue
           const to = path.join(
             newDir,

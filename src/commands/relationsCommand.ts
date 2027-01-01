@@ -2,6 +2,7 @@ import { parseArgs } from "../lib/parseArgs.ts"
 import { refuseUnknownFlags } from "../lib/refuseUnknownFlags.ts"
 import { rel } from "../lib/rel.ts"
 import { Store } from "../store/Store.ts"
+import { isRows, rowsOf, writeRows } from "../store/lib/rowFile.ts"
 import { atomicWrite } from "../lib/atomicWrite.ts"
 import { bodyField } from "../record/bodyField.ts"
 import { fieldsOf } from "../record/descriptor.ts"
@@ -118,6 +119,7 @@ function relationsRebuild(store: Store, flags: Flags, pos: string[]) {
   // The write lock, like every other write verb: several agents work in one tree, and a concurrent
   // `dt set` landing mid-sweep would be clobbered back to the pre-set mirror value.
   store.withWriteLock(() => {
+    const rows = new Map<string, Map<string, Fields>>() // a row file -> its changed rows, written once
     for (const { id, file, fields } of parseEach(store, collection, f =>
       console.warn(`⚠ ${rel(store.root, f)}: parse error, skipped — \`dreamteamer check\` reports it`)
     )) {
@@ -148,8 +150,13 @@ function relationsRebuild(store: Store, flags: Flags, pos: string[]) {
         changed = true
       }
       // each record is written AT MOST ONCE, whatever number of relations point at it
-      if (changed && atomicWrite(file, serialize(d, fields))) rebuilt++
+      const write = (): boolean =>
+        isRows(d)
+          ? !!rows.set(file, (rows.get(file) ?? new Map()).set(id, fields))
+          : atomicWrite(file, serialize(d, fields))
+      if (changed && write()) rebuilt++
     }
+    for (const [file, changes] of rows) writeRows(d, file, changes)
   })
   if (flags.json) {
     emit(JSON.stringify({ collection, rebuilt }))
@@ -174,6 +181,7 @@ function* parseEach(
   onError: (file: string, e: Error) => void
 ): Generator<{ id: string; file: string; fields: Fields }> {
   const d = store.descriptor(collection)
+  if (isRows(d)) return yield* rowsOf(store.dir(d), d, undefined, undefined, onError)
   const bf = bodyField(d)
   const rows = [...store.ids(collection)].map(([id, file]) => ({ id, file }))
   for (const { id, file } of rows) {

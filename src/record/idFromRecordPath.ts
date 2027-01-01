@@ -20,6 +20,11 @@ import { refuseRows } from "./rowsCsv.ts"
  */
 export function idFromRecordPath(d: Descriptor, relPath: string): string | null {
   refuseRows(d)
+  return recordIdOf(d, relPath)
+}
+
+/** `idFromRecordPath` for the engine's own walks: for a row collection, the CONTAINER a row file holds. */
+export function recordIdOf(d: Descriptor, relPath: string): string | null {
   relPath = relPath.split(path.sep).join("/")
   const { suffix, format } = storageOf(d)
   if (format === "binary") {

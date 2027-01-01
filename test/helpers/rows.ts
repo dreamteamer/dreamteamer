@@ -16,7 +16,7 @@ export const gitPaths = (fx: Fixture): Set<string> =>
     git(fx.root, ["status", "--porcelain=v1", "--untracked-files=all", "--ignored"])
       .split("\n")
       .filter(Boolean)
-      .map(l => l.slice(3))
+      .map(l => l.replace(/^.{1,2} /, "")) // `git()` trims, so the first line may have lost its leading space
   )
 
 /**
@@ -42,7 +42,11 @@ export function onlyRows(
   const data = [...Object.keys(rows), ...others].map(c => `data/${c}/`)
   for (const p of gitPaths(fx))
     if (!before.has(p))
-      assert.ok(p === ".gitattributes" || data.some(d => p.startsWith(d)), `the repository gained ${p}`)
+      // a compiled descriptor is build output a schema verb's compile writes, not a file beside the data
+      assert.ok(
+        p === ".gitattributes" || p.startsWith(".dreamteamer/collections/") || data.some(d => p.startsWith(d)),
+        `the repository gained ${p}`
+      )
 }
 
 /** `dt …` in the fixture, stopped by the kill preload at `at` (`<step>:<file name>[#n]`, see killAt.ts). */
