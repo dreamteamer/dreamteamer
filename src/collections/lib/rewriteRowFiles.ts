@@ -32,14 +32,17 @@ export function rewriteRowFiles(
   // record's value is read again: `12` is the integer 12, the integer 0 the string `0`
   const was = new Map(columnsOf(before).map(c => [c.name, c]))
   const recast = columnsOf(d).filter(c => RECAST.test(`${(was.get(c.name) ?? c).kind}>${c.kind}`))
+  // a cell the new type would write as other text (`1.50`, `1e3`, a 17-digit number) refuses the verb: counted, no value
+  const lost = { n: 0, at: "" }
   const cast = (c: CsvColumn, f: Fields, file: string, local: string): unknown => {
+    const at = () => `${path.relative(process.cwd(), file)}: line ${lineOf(before, file, local)}: field ${c.name}`
+    const text = (col: CsvColumn, v: unknown) => encodeRows([col], [{ id: local, fields: { [c.name]: v } }])
     try {
-      return decodeRows(encodeRows([was.get(c.name)], [{ id: local, fields: { [c.name]: f[c.name] } }]), [c])[0].fields[
-        c.name
-      ]
+      const v = decodeRows(text(was.get(c.name), f[c.name]), [c])[0].fields[c.name]
+      if (text(c, v) !== text(was.get(c.name), f[c.name]) && !lost.n++) lost.at = `${at()} as ${c.kind}`
+      return v
     } catch {
-      const at = `${path.relative(process.cwd(), file)}: line ${lineOf(before, file, local)}`
-      throw new Error(`${at}: field ${c.name} cannot be read as ${c.kind} — nothing was written.`)
+      throw new Error(`${at()} cannot be read as ${c.kind} — nothing was written.`)
     }
   }
   const next = (f: Fields, file: string, local: string): Fields => {
@@ -57,6 +60,7 @@ export function rewriteRowFiles(
       undos.push(rewriteRows(d, file, (f, local) => next(f, file, local), before))
       out.files.push(file)
     }
+    if (lost.n) throw new Error(`${lost.at}: ${lost.n} cell(s) would change their text — nothing was written.`)
   } catch (e) {
     out.undo()
     throw e

@@ -128,6 +128,37 @@ test("set-field to a type a held value cannot take is refused for rows, naming t
   assert.equal(fx.git(["status", "--porcelain"]), "")
 })
 
+test("set-field to number is refused while a cell would change its text (`1.50`, `1e3`, 17 digits), counted, no value; a column whose every cell survives is carried", () => {
+  const fx = seeded()
+  const put = (tags: string[]) => {
+    tags.forEach((tag, i) => fx.store.set(R, `2026-0${i < 3 ? 3 : 4}/r${i + 1}`, { tag }))
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "tags"])
+  }
+  put(["9007199254740993", "1.50", "1e3", "12", "-0.25"])
+  const s = new Store({ root: fx.root })
+  const files = rowFilesIn(s.dir(s.descriptor(R)), s.descriptor(R))
+  const bytes = files.map(f => fs.readFileSync(f, "utf8"))
+  const n = commits(fx)
+  const r = fx.dt("set-field", R, "--name", "tag", "--type", "number")
+  assert.notEqual(r.code, 0)
+  assert.match(r.stderr, /2026-03\.\w+\.csv: line 2: field tag as number: 3 cell\(s\) would change their text/)
+  assert.doesNotMatch(r.stderr, /9007|1\.50|1e3/)
+  assert.deepEqual(
+    files.map(f => fs.readFileSync(f, "utf8")),
+    bytes
+  )
+  assert.equal(commits(fx), n)
+  assert.equal(fx.git(["status", "--porcelain"]), "", "the descriptor source is put back too")
+  put(["7", "1.5", "1000", "12", "-0.25"])
+  const ok = fx.dt("set-field", R, "--name", "tag", "--type", "number")
+  assert.equal(ok.code, 0, ok.stderr)
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map(i => new Store({ root: fx.root }).read(R, `2026-0${i < 4 ? 3 : 4}/r${i}`).fields.tag),
+    [7, 1.5, 1000, 12, -0.25]
+  )
+})
+
 test("rm-field: the column goes with its values, and the count cleared is the control's", () => {
   const fx = seeded()
   const plans = [R, Y].map(c => counts(fx, "rm-field", c, "--name", "memo"))
