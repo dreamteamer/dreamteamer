@@ -125,6 +125,134 @@ describe("history of a row", () => {
   })
 })
 
+// Every row of an import carries one `created`, so an equal one is no evidence that two rows are the same
+// record. A rename is followed only from the ONE removed row whose every field equals the ONE added row's.
+describe("a rename is followed only when one removed row equals one added row", () => {
+  const AT = "2026-03-01T09:00:00+02:00"
+  const line = (id: string, memo: string, name = id) => `${id},${AT},2026-03-01,${memo},${name},`
+  /** Write a month's file whole, as an import or a script does. */
+  const put = (fx: Fixture, month: string, ...lines: string[]) => {
+    fs.mkdirSync(path.dirname(file(fx, month)), { recursive: true })
+    fs.writeFileSync(file(fx, month), ["id,created,date,memo,name,pair", ...lines].join("\n") + "\n")
+  }
+  const commit = (fx: Fixture, subject: string) => {
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", subject])
+  }
+  const imported = seedOnce(() => {
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: {
+        [E]: {
+          storage: { format: "csv" },
+          ids: { from: "{{ date | date:YYYY-MM }}/{{ name | slug }}" },
+          fields: {
+            name: { type: "string" },
+            date: { type: "date" },
+            memo: { type: "string" },
+            pair: { type: E },
+          },
+        },
+      },
+    })
+    put(fx, "2026-03", line("qa", "one"), line("qb", "one"), line("qc", "one"))
+    commit(fx, "import")
+    put(fx, "2026-03", line("qa", "edited a"), line("qb", "one"), line("qc", "one"))
+    commit(fx, "edit qa")
+    put(fx, "2026-03", line("qa", "edited a"), line("qb", "one"), line("qc", "edited c"))
+    commit(fx, "edit qc")
+    return fx
+  })
+  const reopened = (fx: Fixture) => new Store(fx.ws)
+
+  test("an unrelated row added with the removed row's created has that commit alone", () => {
+    const fx = imported()
+    put(fx, "2026-03", line("qb", "one"), line("qc", "edited c"), line("zz", "unrelated"))
+    commit(fx, "replace")
+    assert.deepEqual(subjects(fx, "2026-03/zz"), ["replace"])
+    // `diff` and `revert` read the one id at the one commit, so they agree: the row begins there
+    const d = historyDiff(reopened(fx), E, "2026-03/zz", hashOf(fx, "replace")).diff
+    assert.match(d, /^\+memo: unrelated$/m)
+    assert.doesNotMatch(d, /^-[a-z]/m)
+    const r = fx.dt("revert", `${E}/2026-03/zz`, "--hash", hashOf(fx, "edit qa"))
+    assert.match(r.stderr, /no content at/)
+  })
+
+  test("two removed rows share one created: the renamed one continues with its own past", () => {
+    const fx = imported()
+    put(fx, "2026-03", line("qb", "one"), line("zc", "edited c", "qc"))
+    commit(fx, "remove qa, rename qc")
+    assert.deepEqual(subjects(fx, "2026-03/zc"), ["remove qa, rename qc", "edit qc", "import"])
+  })
+
+  test("two equal removed rows and one equal added row, or one and two: neither is followed", () => {
+    const fx = imported()
+    put(fx, "2026-03", line("ta", "twin", "twin"), line("tb", "twin", "twin"), line("tc", "single", "single"))
+    commit(fx, "twins")
+    put(fx, "2026-03", line("tz", "twin", "twin"), line("s1", "single", "single"), line("s2", "single", "single"))
+    commit(fx, "rename one")
+    for (const id of ["tz", "s1", "s2"]) assert.deepEqual(subjects(fx, `2026-03/${id}`), ["rename one"], id)
+    // the two candidates may be in two files
+    put(fx, "2026-04", line("s3", "single", "single"))
+    commit(fx, "another")
+    put(fx, "2026-03", line("s2", "single", "single"))
+    put(fx, "2026-04")
+    put(fx, "2026-05", line("s4", "single", "single"))
+    commit(fx, "two gone")
+    assert.deepEqual(subjects(fx, "2026-05/s4"), ["two gone"])
+  })
+
+  test("`dt rename` is followed within a file, across two files, and for a row that references itself", () => {
+    const fx = imported()
+    const dt = (...a: string[]) => {
+      const r = fx.dt(...a)
+      assert.equal(r.code, 0, r.stderr)
+    }
+    dt("rename", `${E}/2026-03/qc`, "2026-03/zc")
+    commit(fx, "within")
+    assert.deepEqual(subjects(fx, "2026-03/zc"), ["within", "edit qc", "import"])
+    dt("rename", `${E}/2026-03/zc`, "2026-04/zc")
+    commit(fx, "across")
+    assert.deepEqual(subjects(fx, "2026-04/zc"), ["across", "within", "edit qc", "import"])
+    dt("set", `${E}/2026-04/zc`, `pair=${E}/2026-04/zc`)
+    commit(fx, "itself")
+    dt("rename", `${E}/2026-04/zc`, "2026-05/zd")
+    commit(fx, "self rename")
+    assert.equal(reopened(fx).read(E, "2026-05/zd").fields.pair, `${E}/2026-05/zd`)
+    assert.deepEqual(subjects(fx, "2026-05/zd").slice(0, 3), ["self rename", "itself", "across"])
+  })
+
+  test("a rename and an edit of the row in one commit is not followed", () => {
+    const fx = imported()
+    put(fx, "2026-03", line("qa", "edited a"), line("qb", "one"), line("zc", "edited again", "qc"))
+    commit(fx, "rename and edit")
+    assert.deepEqual(subjects(fx, "2026-03/zc"), ["rename and edit"])
+  })
+
+  test("a new file that resembles another month's is not that month's: its rows begin in it", () => {
+    const fx = imported()
+    put(fx, "2026-04", line("qa", "new month"), line("qb", "one"), line("qc", "edited c"))
+    commit(fx, "april")
+    for (const id of ["qa", "qb", "qc"]) assert.deepEqual(subjects(fx, `2026-04/${id}`), ["april"], id)
+  })
+
+  test("a file moved by hand, and a renamed collection, keep each row's past", () => {
+    const fx = imported()
+    put(fx, "2026-03", line("ta", "twin", "twin"), line("tb", "twin", "twin"), line("qc", "edited c"))
+    commit(fx, "twins")
+    fx.git(["mv", file(fx, "2026-03"), file(fx, "2026-06")])
+    commit(fx, "moved")
+    assert.deepEqual(subjects(fx, "2026-06/qc"), ["moved", "edit qc", "import"])
+    assert.deepEqual(subjects(fx, "2026-06/ta"), ["moved", "twins"], "equal rows of a moved file keep their ids")
+    const r = fx.dt("rename", `collections/${E}`, "ledger/lines")
+    assert.equal(r.code, 0, r.stderr)
+    if (fx.git(["status", "--porcelain"])) commit(fx, "renamed")
+    const h = JSON.parse(fx.dt("history", "ledger/lines/2026-06/qc", "--json").stdout).map(c => c.subject)
+    assert.equal(h.length, 4, h.join(" ; "))
+    assert.deepEqual(h.slice(1), ["moved", "edit qc", "import"])
+  })
+})
+
 describe("diff of a row", () => {
   test("the fields of that row that changed in the commit, as a file record's diff shows them", () => {
     const fx = seeded()

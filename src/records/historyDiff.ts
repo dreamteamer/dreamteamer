@@ -21,6 +21,6 @@ export function historyDiff(
   const paths = trackedPaths(store, file, cwd)
   const diff = execFileSync("git", ["diff", "--end-of-options", `${hash}~1`, hash, "--", ...paths], { cwd }).toString()
   // a row: its changed fields, asked only when git says the file changed (and, as for a file, a bad hash throws)
-  const row = isRows(descriptor) && diff && rowChange(descriptor, cwd, hash, paths[0], paths[0], localOf(id))
+  const row = isRows(descriptor) && diff && rowChange(descriptor, cwd, hash, paths[0], localOf(id))
   return { hash, path: paths.join(", "), diff: isRows(descriptor) ? rowDiff(row || undefined, paths[0], id) : diff }
 }
