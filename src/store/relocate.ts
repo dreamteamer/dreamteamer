@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 import { QUIET } from "../lib/consts.ts"
 import type { Store } from "./Store.ts"
 import type { RelocatePlan, Undo } from "./types.ts"
+import type { Descriptor } from "../types.ts"
 
 export function relocate(
   store: Store,
@@ -17,23 +18,12 @@ export function relocate(
   if (planned.problems.length && !dryRun)
     throw new Error(`relocate refused:\n  ${planned.problems.join("\n  ")}\nnothing was moved.`)
   if (dryRun || !planned.moves.length) return { ...planned, applied: false }
-  const cwd = path.resolve(store.root, storageOf(d).repo)
-  const sources = planned.moves.map(m => path.relative(cwd, m.from))
-  let dirty = ""
-  try {
-    dirty = execFileSync("git", ["status", "--porcelain", "--", ...sources], { cwd, stdio: QUIET })
-      .toString()
-      .trim()
-  } catch {
-    /* not a git repo — nothing to protect */
-  }
-  if (dirty)
-    throw new Error(
-      `relocate refused — these records have unpublished changes, and a move on top of them would hide the edit under the move:\n${dirty
-        .split("\n")
-        .map(l => `  ${l}`)
-        .join("\n")}\nrun \`dreamteamer commit ${collection}\` first. nothing was moved.`
-    )
+  refuseUnpublished(
+    store,
+    d,
+    planned.moves.map(m => m.from),
+    collection
+  )
   return store.withWriteLock(() => {
     store._idsCache.delete(collection)
     store._dropPlacedUnder(collection)
@@ -58,4 +48,27 @@ export function relocate(
     )
     return { ...planned, applied: true }
   })
+}
+
+/** Refuse to move files git holds unpublished changes for: a move on top of an edit hides the edit under the move. */
+export function refuseUnpublished(store: Store, d: Descriptor, files: string[], collection: string): void {
+  const cwd = path.resolve(store.root, storageOf(d).repo)
+  let dirty = ""
+  try {
+    const sources = files.map(f => path.relative(cwd, f))
+    dirty = sources.length
+      ? execFileSync("git", ["status", "--porcelain", "--", ...sources], { cwd, stdio: QUIET })
+          .toString()
+          .trim()
+      : ""
+  } catch {
+    /* not a git repo — nothing to protect */
+  }
+  if (dirty)
+    throw new Error(
+      `relocate refused — these records have unpublished changes, and a move on top of them would hide the edit under the move:\n${dirty
+        .split("\n")
+        .map(l => `  ${l}`)
+        .join("\n")}\nrun \`dreamteamer commit ${collection}\` first. nothing was moved.`
+    )
 }

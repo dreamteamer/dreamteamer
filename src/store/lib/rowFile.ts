@@ -238,7 +238,7 @@ export const rowFilesIn = (dir: string, d: Descriptor): string[] =>
  * was written under, when a field verb has just changed `d` — map them, write it canonical under `d`;
  * hand back the undo.
  */
-function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => CsvRow[], readAs = d): Undo {
+export function rewrite(d: Descriptor, file: string, fn: (rows: CsvRow[]) => CsvRow[], readAs = d): Undo {
   const previous = fs.existsSync(file) ? decodeFile(readAs, file) : null
   const rows = fn(previous ? previous.rows : [])
   const text = encodeRows(columnsOf(d), rows)
