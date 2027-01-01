@@ -20,12 +20,12 @@ export function checkRefs(store: Store, d: Descriptor, fields: Fields): void {
       const parsed = parseRef(value, store.namespaces)
       if (!parsed)
         throw new Error(
-          `${key}: reference "${value}" is not <collection>/<id> — nothing was written.${mirrorRemedy(d, [key])}`
+          `${key}: reference ${JSON.stringify(value)} is not <collection>/<id> — nothing was written.${mirrorRemedy(d, [key])}`
         )
       const { collection: coll, id } = parsed
       if (targets !== "*" && !targets.includes(coll)) {
         const want = targets.length === 1 ? `collection "${targets[0]}"` : `one of: ${targets.join(", ")}`
-        throw new Error(`${key}: reference "${value}" must target ${want} — nothing was written.`)
+        throw new Error(`${key}: reference ${JSON.stringify(value)} must target ${want} — nothing was written.`)
       }
       // A SOFT reference resolves if the target is present and is ignored if it is absent
       // (see ref.js). Honoured HERE as well as in `check` on purpose: the two paths reaching
@@ -41,7 +41,9 @@ export function checkRefs(store: Store, d: Descriptor, fields: Fields): void {
         // ignore if absent"); the collection is absent, so the value passes through unresolved.
         if (unresolvedPeersOf(d).includes(coll)) continue
         if (soft) continue
-        throw new Error(`${key}: reference "${value}" targets unknown collection "${coll}" — nothing was written.`)
+        throw new Error(
+          `${key}: reference ${JSON.stringify(value)} targets unknown collection ${JSON.stringify(coll)} — nothing was written.`
+        )
       }
       if (soft) continue
       // a collection whose env-pointed root cannot render here is unread, not empty — `check` passes it
@@ -53,7 +55,7 @@ export function checkRefs(store: Store, d: Descriptor, fields: Fields): void {
       const v = store.vouched(coll, id)
       if (v && !v.seen) continue
       throw new Error(
-        `${key}: dangling reference "${value}" — no such record${v ? ` (its holder ${v.from} is read here and does not have it)` : ""}. nothing was written.${mirrorRemedy(d, [key])}`
+        `${key}: dangling reference ${JSON.stringify(value)} — no such record${v ? ` (its holder ${v.from} is read here and does not have it)` : ""}. nothing was written.${mirrorRemedy(d, [key])}`
       )
     }
   }

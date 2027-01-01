@@ -13,6 +13,7 @@
 // row file and line (`<file>.csv:<line>`, a container, never a row id) and each `field <name>` the
 // error text names; a file record's path IS its id, so it is never printed. The exit code is the child's.
 import { spawnSync } from "node:child_process"
+import { existsSync } from "node:fs"
 
 const NAME = /^\$?[A-Za-z_]+$/
 
@@ -47,9 +48,12 @@ export function withheld(bin: string, args: string[]): number {
   })
   const verb = args.find(a => !a.startsWith("-")) ?? "dt"
   const code = r.status ?? 1
-  // the engine writes a value or an id in quotes or in parentheses, and its own words outside them
-  const said = r.stderr.replace(/"(?:[^"\\\n]|\\.)*"|\([^)\n]*\)/g, "")
-  const at = [...said.matchAll(/^(?:✖ )?([\w./-]+\.csv)(?::| line |: line )(\d+)/gm)].map(m => `${m[1]}:${m[2]}`)
+  // the engine's own words come first on a line; from its first quote or parenthesis on, a value may be
+  // (one holding a `"` unescaped); a row file is named only when it exists — a missing id ends `.csv:5` too
+  const said = r.stderr.replace(/["(].*/g, "")
+  const at = [...said.matchAll(/^(?:✖ )?([\w./-]+\.csv)(?::| line |: line )(\d+)/gm)]
+    .filter(m => existsSync(m[1]))
+    .map(m => `${m[1]}:${m[2]}`)
   const fields = [...said.matchAll(/\bfield ([A-Za-z_]+)(?=[\s:,]|$)/gm)].map(m => `field ${m[1]}`)
   process.stdout.write(shown(r.stdout, verb))
   process.stderr.write(

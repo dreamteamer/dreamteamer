@@ -12,6 +12,8 @@ import { spawn } from "node:child_process"
 import { copyWorkspace, ENGINE_ROOT, seedOnce, workspace } from "../helpers/ws.ts"
 import { CORE_VERBS } from "../../src/coreVerbs.ts"
 import { structure } from "../../src/lib/withhold.ts"
+import { Store } from "../../src/store/Store.ts"
+import { columnsOf, encodeRows } from "../../src/record/rowsCsv.ts"
 
 const BIN = path.join(ENGINE_ROOT, "bin", "dreamteamer.js")
 const MARK = "zqxv"
@@ -352,5 +354,42 @@ describe("value withholding: cell text that looks like the engine's own words", 
     assert.equal(c.code, 0, c.stderr)
     seen(c)
     assert.doesNotMatch(c.stdout, /Otherword/)
+  })
+
+  test('an enum-list cell holding a `"` and a reference cell holding a line break print no word of it; nor does a missing id ending `.csv:5`', async () => {
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: {
+        [F]: { storage: { format: "yaml" }, ids: { from: "{{ name | slug }}" }, fields: { name: { type: "string" } } },
+        [R]: {
+          storage: { format: "csv" },
+          ids: { from: "{{ date | date:YYYY-MM }}/{{ name | slug }}" },
+          fields: {
+            name: { type: "string" },
+            date: { type: "date" },
+            note: { type: "string" },
+            tags: { type: "string", many: true, enum: ["t0", "t1", "t2"] },
+            source: { type: F },
+          },
+        },
+      },
+    })
+    const d = new Store({ root: fx.root }).descriptor(R)
+    const file = path.join(fx.root, "data", R, "2026-03.entry.csv")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    for (const fields of [{ tags: ['x" field Zzword "'] }, { source: `${F}/a\nfield Zzleak x` }]) {
+      fs.writeFileSync(
+        file,
+        encodeRows(columnsOf(d), [{ id: "a", fields: { name: "a", date: "2026-03-01", ...fields } }])
+      )
+      const args = ["set", `${R}/2026-03/a`, "note=q"]
+      const [plain, withheld] = [await dt(fx.root, args), await dt(fx.root, args, "1")]
+      assert.match(plain.stderr, /Zz/, "the unwrapped refusal shows the cell")
+      assert.equal(withheld.code, 1)
+      assert.doesNotMatch(withheld.stdout + withheld.stderr, /Zz/)
+    }
+    const missing = await dt(fx.root, ["get", `${R}/2026-03/Zzsecretid.csv:5`], "1")
+    assert.notEqual(missing.code, 0)
+    assert.doesNotMatch(missing.stdout + missing.stderr, /Zz/)
   })
 })
