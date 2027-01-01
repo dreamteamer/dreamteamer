@@ -142,8 +142,8 @@ ids:
   Compile refuses `shape: folder`, `storage.under`, a body field, `accept` and `max_bytes` on one,
   and a row collection as another's `under` parent.
 - **Moving a collection to rows, or back, is `dt relocate <c>`** after the `storage.format` edit and
-  a compile. Ids are kept, so an id with no container stops it (`dt rename` it into one first); so do
-  unknown fields, body text, a wrong-typed value, and, back to files, two ids differing only in case —
+  a compile. Ids are kept, so an id with no container stops it (`dt rename` it into one BEFORE the
+  edit: `rename` refuses it once the format says `csv`); so do unknown fields, body text, a wrong-typed value, and, back to files, two ids differing only in case —
   each as a kind and a count. `--dry-run --json` prints the reconciliation manifest, which is also
   recomputed after the write: a difference undoes it. It rewrites a non-canonical row file too.
 

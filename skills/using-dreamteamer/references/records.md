@@ -36,7 +36,7 @@ the verbs and flags are `dt help`'s job; what to know *about* them:
 - `dt history` / `diff` / `revert` are the record-grain view of git — reach for them before
   hand-rolling `git log` on a record path.
 - **`DT_WITHHOLD_VALUES=1`** runs any verb for a reader who may not see the data: JSON prints as
-  its structure (scalars as type names, arrays as lengths, a map keyed by ids as its key count),
+  its structure (scalars as type names, arrays as lengths, any object below the top as its key count),
   text as `<verb>: <n> lines withheld`, a failure as `<verb>: refused` with a row file's
   `file:line` and the field names it gave. The exit code is unchanged.
 

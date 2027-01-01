@@ -122,7 +122,7 @@ function groupBy<T>(xs: Iterable<T>, key: (x: T) => string): Map<string, T[]> {
 /** The kind of a row that will not encode, named without its value. */
 const kindOf = (msg: string): string =>
   /names no file/.test(msg)
-    ? "id names no file"
+    ? "id names no file (dt rename each into a container BEFORE storage.format says csv: set the format back, rename, set it again)"
     : /field (\S+) is/.test(msg)
       ? `wrong type in field ${/field (\S+) is/.exec(msg)[1]}`
       : "local id cannot start a row"

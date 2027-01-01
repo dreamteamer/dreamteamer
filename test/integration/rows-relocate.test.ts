@@ -276,7 +276,9 @@ describe("relocate: what cannot be carried, and refusals", () => {
     declare(fx, "csv", P, desc("csv"))
     const dry = dryRun(fx, P)
     assert.equal(dry.code, 1)
-    assert.deepEqual(dry.plan.problems, [`${P}: cannot be carried — id names no file: 5`])
+    assert.deepEqual(dry.plan.problems, [
+      `${P}: cannot be carried — id names no file (dt rename each into a container BEFORE storage.format says csv: set the format back, rename, set it again): 5`,
+    ])
     assert.doesNotMatch(dry.stdout + dry.stderr, /payee-\d/, "no id is printed")
     assert.notEqual(fx.dt("relocate", P).code, 0)
     declare(fx, "yaml", P, desc("yaml"))
