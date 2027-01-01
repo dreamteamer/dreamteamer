@@ -20,7 +20,16 @@ import { fieldsOf, storedFieldsOf, targetsOf } from "../record/descriptor.ts"
 import type { Descriptor, Fields, Storage } from "../types.ts"
 import type { Store } from "./Store.ts"
 import type { RelocatePlan, Undo } from "./types.ts"
-import { containerOf, decodeFile, fileOfRow, localOf, rewrite, rewriteRows, rowFilesIn } from "./lib/rowFile.ts"
+import {
+  containerOf,
+  decodeFile,
+  fileOfRow,
+  localOf,
+  readsAsRows,
+  rewrite,
+  rewriteRows,
+  rowFilesIn,
+} from "./lib/rowFile.ts"
 import { refusePendingRows } from "./lib/pendingRows.ts"
 import { snapshot } from "./lib/snapshot.ts"
 import { refuseUnpublished } from "./relocate.ts"
@@ -128,8 +137,11 @@ export function relocateFormat(store: Store, collection: string, dryRun: boolean
   const dir = store.dir(d)
   if (format === "binary") return null
   const tail = new RegExp(`\\.${escapeRe(suffix)}\\.(md|yaml|json|csv)$`)
-  const found = new Set(fs.existsSync(dir) ? [...walk(dir)].map(f => tail.exec(f)?.[1] as Format) : [])
   const toRows = format === "csv"
+  const walked = fs.existsSync(dir)
+    ? [...walk(dir)].filter(f => toRows || !f.endsWith(".csv") || readsAsRows(d, f))
+    : []
+  const found = new Set(walked.map(f => tail.exec(f)?.[1] as Format))
   const from = toRows ? [...found].find(f => f && f !== "csv") : found.has("csv") ? "csv" : undefined
   const columns = columnsOf(d)
   const bent = toRows && !from ? rowFilesIn(dir, d).filter(f => !isCanonicalFile(d, f)) : []

@@ -146,6 +146,15 @@ export function decodeFile(d: Descriptor, file: string, text = readText(file)): 
   }
 }
 
+/** Does `file` read as a row file of `d`? A `.csv` beside a file collection's records is a format change's half only then. */
+export function readsAsRows(d: Descriptor, file: string): boolean {
+  try {
+    return !!decodeRows(readText(file), columnsOf(d))
+  } catch {
+    return false
+  }
+}
+
 /** One row's fields, a copy. */
 export function readRow(d: Descriptor, file: string, id: string): Fields {
   const row = exactFile(d, file, id) ? readRows(d, file).get(localOf(id)) : undefined

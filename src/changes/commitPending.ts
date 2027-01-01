@@ -493,7 +493,14 @@ function sample(store: Store, repo: string, dirs: string[]): { cwd: string; rows
     const d = descriptors.get(rec.collection)
     if (drift ? drift.rows : isRows(d)) {
       const as = drift && { d: { ...d, storage: { ...d.storage, format: "csv" as const } }, container: drift.id }
-      for (const { collection, id, verb, was, now } of pendingRows(store, repoRel, repo, as || undefined))
+      let changed: ReturnType<typeof pendingRows>
+      try {
+        changed = pendingRows(store, repoRel, repo, as || undefined)
+      } catch (e) {
+        if (drift) continue // a `.csv` that does not read as rows is not a format change's half: a stray, as before rows
+        throw e
+      }
+      for (const { collection, id, verb, was, now } of changed)
         rows.push({ repoRel, fromRel: null, collection, id, verb, fields: { was, now } })
       continue
     }

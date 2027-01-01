@@ -23,7 +23,7 @@ import { EXPORTS_FILE } from "../record/consts.ts"
 import { exportsContext } from "../record/exportsContext.ts"
 import { idFromRecordPath, recordIdOf } from "../record/idFromRecordPath.ts"
 import { columnsOf, isCanonical } from "../record/rowsCsv.ts"
-import { decodeFile, isRows } from "../store/lib/rowFile.ts"
+import { decodeFile, isRows, readsAsRows } from "../store/lib/rowFile.ts"
 import { outsideRefs } from "../record/outsideRefs.ts"
 import { ownerIdOf } from "../record/ownerIdOf.ts"
 import { parseRef } from "../record/parseRef.ts"
@@ -199,7 +199,9 @@ export function check(
     // a record in the format the descriptor does not say: the half of a format change relocate finishes
     const drift = new RegExp(`\\.${escapeRe(storageOf(d).suffix)}\\.${isRows(d) ? "(md|yaml|json)" : "csv"}$`)
     const other = (f: string): string | undefined =>
-      drift.test(f) ? `kept in the other format — run: dreamteamer relocate ${name}` : undefined
+      drift.test(f) && (isRows(d) || readsAsRows(d, f))
+        ? `kept in the other format — run: dreamteamer relocate ${name}`
+        : undefined
     if (fs.existsSync(dir) && shape === "folder") {
       // a FILE record at the root of a folder-shape collection is the state a collection is in
       // right after its shape changed — named as such, with the verb that finishes the change

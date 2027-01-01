@@ -305,3 +305,16 @@ describe("changes since a commit", () => {
     ])
   })
 })
+
+describe("a .csv in a file collection's folder that is not a row file", () => {
+  test("commit, changes, check and relocate answer as if it were not there, as before rows", () => {
+    const fx = seeded()
+    fs.writeFileSync(path.join(fx.root, "data", "notes", "export.note.csv"), "name,label\nx,y\n")
+    assert.deepEqual(pending(fx), [])
+    const changes = fx.dt("changes")
+    assert.equal(changes.code, 0, changes.stderr)
+    assert.doesNotMatch(fx.dt("check").stdout, /other format/)
+    const r = fx.dt("relocate", "notes")
+    assert.equal(r.code, 0, r.stderr)
+  })
+})
