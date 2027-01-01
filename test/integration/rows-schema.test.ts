@@ -211,10 +211,12 @@ test("rename collections/… of rows: refused over a pending row; the merge line
   assert.doesNotMatch(attrs, /ledger\/rows/, "the old line is gone")
 })
 
-test("rm collections/… --force: the descriptor goes, one commit; its row files stay, warned as unread", () => {
+test("rm collections/… --force: the descriptor goes, one commit; its row files stay", () => {
   const fx = seeded()
   both(fx, ["rm", "collections/{c}", "--force"])
   const r = fx.dt("check")
-  // five YAML records and two row files
-  assert.match(r.stdout, /⚠ data\/ledger\/ — 7 record files no collection here reads/)
+  // five YAML records; the two row files are record data only while some collection keeps rows (rows-check)
+  assert.match(r.stdout, /⚠ data\/ledger\/ — 5 record files no collection here reads/)
+  assert.equal(new Store({ root: fx.root }).descriptors.has(R), false)
+  assert.equal(fs.readdirSync(path.join(fx.root, "data", R)).filter(f => f.endsWith(".csv")).length, 2)
 })

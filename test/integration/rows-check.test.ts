@@ -217,11 +217,12 @@ describe("check on rows: every violation names file, line and id", () => {
       )
   })
 
-  test("a row file whose collection is gone is unread data, warned about", () => {
+  test("a row file whose collection is gone is unread data, warned about while the workspace keeps rows", () => {
     const fields = { name: LEDGER[T].fields.name, date: LEDGER[T].fields.date }
     const fx = workspace({
       namespaces: ["ledger"],
-      collections: { [T]: { ...LEDGER[T], fields } },
+      // a `.csv` is record data only where some collection keeps rows (check-unread-data: none, no warning)
+      collections: { [T]: { ...LEDGER[T], fields }, keep: { ...LEDGER[T], fields } },
       records: { [T]: [{ name: "t1", date: "2026-03-02" }] },
     })
     fx.git(["add", "-A"])
