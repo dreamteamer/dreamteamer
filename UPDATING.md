@@ -22,6 +22,24 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## Next release — row collections: `storage.format: csv`
+
+**A collection can keep its records as rows of CSV files.** `storage.format: csv` makes each record one line of a file, and the id names the file: `ledger/entries/2026-03/bread` is the row `bread` of `data/ledger/entries/2026-03.entry.csv`, so an id template like `'{{ date | date:YYYY-MM }}/{{ name | slug }}'` keeps one file per month. Every verb works on a row as on a file record (`list`, `get`, `add`, `set`, `rm`, `rename`, `check`, `commit`, `history`, `diff`, `revert`, the field verbs, `relocate`), or is refused with the reason: compile refuses `shape: folder`, `storage.under`, a body field, `accept` and `max_bytes` on a row collection, and a row collection as another's `under` parent. An id with no `/` has no file to live in and is refused.
+
+**What a row collection needs.**
+
+- **This engine, the next release, or later.** An older engine refuses `format: csv` at compile, so it never half-reads the data. Pin the new engine in a workspace before one of its collections says `csv`, and a module that ships one needs `dreamteamer.engine` set to at least this release.
+- **The merge driver, once per clone.** Two branches that add or edit different rows of one file merge by row through `dt merge-file`, a plumbing verb git runs and nobody types. `dt install` writes one `.gitattributes` line per row collection (`<folder>/**/*.<suffix>.csv merge=dreamteamer-rows`) and registers `merge.dreamteamer-rows.driver` in the clone's local git config by absolute paths (neither `node` nor `dt` need be on PATH). Run `dt install` in each clone, and it covers a module-owned repository too; a linked worktree shares its clone's entry. `dt doctor` reports a clone without the entry, an entry whose paths are gone, and a leftover temp file beside the rows, with the command that removes it. Without the driver git conflicts on the file rather than merging it wrongly.
+- **Commits publish a file.** `dt commit <c>/<id>` stages the row's whole file, so it is refused, naming the other rows by id, when that file holds a pending row you did not name: name them too (or the collection), or work in separate git worktrees. A verb that commits by itself refuses the same way.
+
+**`dt relocate` converts a collection, both ways.** Change `storage.format` (to `csv`, or back to `yaml`, `json` or `md`), `dt compile`, then `dt relocate <c> --dry-run --json`: the plan and a reconciliation manifest (counts, counts and sums per file, references per field, `created`, one hash per record). What cannot be carried stops the plan as kinds and counts, never values: an id with no file, a local id that cannot start a row, unknown fields, body text, a wrong-typed value, file names or ids that differ only in letter case. `dt relocate <c>` writes, stamps `created` from git before a file goes, recomputes the manifest and undoes itself when the two differ. Ids are kept, so no reference changes; an id with no container is `dt rename`d into one first. It also rewrites a row file that is not in canonical form, which `dt check` reports; `dt check` names a record left in the other format with the `dt relocate` that finishes the change.
+
+**`DT_WITHHOLD_VALUES=1` runs any verb, on any format, for a reader who may not see the data.** JSON prints as its structure (scalars as type names, arrays as lengths), text as `<verb>: <n> lines withheld`, and a failure as `<verb>: refused` with a row file's `file:line` and the field names; the exit code is unchanged. A commit's subject is the one the caller gave; a subject the engine composes for one row still names it, so pass `-m` under the switch.
+
+**The public API** gains `readRow` and `writeRow`. `parseRecord`, `parseRecordText`, `serialize` and `idFromRecordPath` throw on a row collection, naming the row export to use, where they would have misread a row file.
+
+**Nothing to do** for a workspace with no row collection: no other format changed. `dt compile` as always.
+
 ## 0.58.1 — a collection command copies as the bare command
 
 **The invocation of a `scope: collection` command no longer ends with the collection's name**, when the command is bound to that collection alone. `dt next memos` and every surface that offers the command to copy now give `/memos-sync`, where they gave `/memos-sync memos`. The name was passed to the command as its argument, which a command with an argument of its own (a date range, a file) read as that argument.
