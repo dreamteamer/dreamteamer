@@ -948,6 +948,8 @@ const API: Record<string, Class> = {
   commitPending: S("same", "api:commitPending"),
   composeSubject: S("same", "commit-subject"),
   deriveEvents: S("same", "changes-since"),
+  pathToRecord: S("same", "changes-since"),
+  diffRows: S("same", "changes-since"),
   history: S("same", "history"),
   historyDiff: S("same", "diff"),
   addField: S("same", "add-field"),

@@ -83,6 +83,8 @@ async function surface() {
   const undo: () => void = dt.writeRow(d, "/w/data/ledger/entries/2026-03.entry.csv", "2026-03/a", { a: 1 }, null)
   // @ts-expect-error — the next row is its fields, or null to remove it
   dt.writeRow(d, "/f", "2026-03/a", "a")
+  accept<{ id: string; verb: "add" | "set" | "rm" }[]>(dt.diffRows(d, null, "id\n"))
+  accept<{ collection: string; id: string } | null>(dt.pathToRecord(new Map([[d.name, d]]), "data/x.y.csv"))
   undo()
   accept<number>(store.rm("notes", "a").inboundIgnored)
   const plan = store.relocatePlan("notes")
