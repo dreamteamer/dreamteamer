@@ -14,6 +14,7 @@ import { storageOf } from "../../src/record/storageOf.ts"
 import {
   workspace,
   readFile,
+  ownNotes,
   simpleCollection,
   writeCollection,
   writeModule,
@@ -33,7 +34,7 @@ describe("the internal partition", () => {
   })
 
   test("an ordinary workspace collection is in no partition at all", () => {
-    const ws = workspace()
+    const ws = workspace({ collections: ownNotes() })
     assert.equal(compiled(ws, "notes").internal, undefined)
   })
 
@@ -98,8 +99,8 @@ describe("the generated block", () => {
     assert.doesNotMatch(b, /\*\*System\*\*/, "a module whose every collection is system is not a domain")
   })
 
-  test("the workspace module still gets its group", () => {
-    const b = block(workspace())
+  test("the workspace module gets its group once it has a collection", () => {
+    const b = block(workspace({ collections: ownNotes() }))
     assert.match(b, /\*\*Default\*\*/, "the workspace module is a domain and keeps its heading")
   })
 

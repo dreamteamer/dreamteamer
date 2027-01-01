@@ -312,6 +312,11 @@ export function simpleCollection(extra: DescriptorInput = {}): DescriptorInput {
   }
 }
 
+/** A workspace's own `notes`, for a test that needs one collection of its own to be there: `dt init` seeds none. */
+export const ownNotes = (): Record<string, DescriptorInput> => ({
+  notes: { ...simpleCollection(), description: "A note." },
+})
+
 /** compile(), with its chatter captured instead of printed. Returns {code, stdout, warnings}. */
 export function compileQuietly(ws: Workspace): CompileOutput {
   const stdout: string[] = []
@@ -619,7 +624,7 @@ export function installFixture(root: string, id: string): string {
 }
 /** The synthetic setup provider (`@probe/setup`, unit `probe`) — see test/fixtures/probe-setup/entry.js. */
 export const withProbeSetup = (root: string): string => installFixture(root, "probe-setup")
-/** The colliding plain module (`@probe/collide`, a `notes` collection) — a compile refusal on install. */
+/** A plain module shipping a `notes` collection (`@probe/collide`): a compile refusal where the workspace keeps its own. */
 export const withProbeCollide = (root: string): string => installFixture(root, "probe-collide")
 
 /**

@@ -44,14 +44,7 @@ test("he6: one scoped commit on the worktree branch, no git init, the primary un
   const committed = git(wt, ["show", "--name-only", "--format=", "HEAD"]).split("\n").filter(Boolean).sort()
   assert.deepEqual(
     committed,
-    [
-      ".env.example",
-      ".gitignore",
-      ".vscode/extensions.json",
-      "modules/default/collections/notes.collection.yaml",
-      "modules/default/package.json",
-      "package.json",
-    ],
+    [".env.example", ".gitignore", ".vscode/extensions.json", "modules/default/package.json", "package.json"],
     "exactly the init pathspec"
   )
   assert.equal(git(wt, ["status", "--porcelain"]), "", "nothing left uncommitted in the worktree")

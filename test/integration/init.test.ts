@@ -247,12 +247,7 @@ describe("dt init — an empty folder to a pinned, compiled, checked, committed 
     const pkg = readPkg(root)
     assert.equal(pkg.dependencies.dreamteamer, VERSION)
     assert.equal(pkg.dreamteamer.workspace_module, "default")
-    for (const f of [
-      ".dreamteamer/manifest.yaml",
-      "CLAUDE.md",
-      "AGENTS.md",
-      "modules/default/collections/notes.collection.yaml",
-    ])
+    for (const f of [".dreamteamer/manifest.yaml", "CLAUDE.md", "AGENTS.md", "modules/default/collections"])
       assert.ok(fs.existsSync(path.join(root, f)), f)
     assert.ok(isRepo(root), "a repository was created")
     assert.equal(git(root, ["rev-list", "--count", "HEAD"]), "1")
@@ -260,7 +255,6 @@ describe("dt init — an empty folder to a pinned, compiled, checked, committed 
       ".env.example",
       ".gitignore",
       ".vscode/extensions.json",
-      "modules/default/collections/notes.collection.yaml",
       "modules/default/package.json",
       "package-lock.json",
       "package.json",
@@ -535,7 +529,6 @@ describe("dt init in an EXISTING, dirty repo", () => {
       ".env.example",
       ".gitignore",
       ".vscode/extensions.json",
-      "modules/default/collections/notes.collection.yaml",
       "modules/default/package.json",
       "package.json",
     ])

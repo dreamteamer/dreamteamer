@@ -22,6 +22,17 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
+## Next release — `dt init` creates no collection
+
+**A new workspace starts with no collection of its own.** `dt init` used to write `modules/default/collections/notes.collection.yaml`, a starter to rename or replace. It took a name a module may own, so installing a module that ships `notes` was refused in every new workspace. Now `init` writes the workspace block, the empty workspace module, `.gitignore` and `.env.example`, and nothing else. The first collection is yours (`dt add collections --name <name>`) or a module's (`dt install <package>`).
+
+- **A workspace you already have is not changed.** Nothing removes or rewrites a `notes` collection or a record in it: not the upgrade, not `dt compile`, not `dt init` run again.
+- **`dt init` run again no longer brings back a starter you deleted,** and no longer commits an edit of yours to it.
+- **A module that ships `notes` is still refused while the workspace keeps its own,** naming both files. If yours is the old starter and holds nothing you want, delete the file, `dt compile`, and install.
+- A clone of a workspace with no source yet compiles without the "contributed no recognised sources" warning.
+
+**Nothing to do** in an existing workspace. A script that ran `dt init` and then wrote to `notes` creates the collection first.
+
 ## 0.59.0 — a compiled collection holds its fields once, and `dt get collections/<name>` is short
 
 **`dt get collections/<name>` prints what a write needs**, where it printed the whole compiled file: the fields you may write with every rule on them, `add` (the command that adds one), `read_only` (what nobody sets by hand, and where to set it instead), the constraints and the bound commands. How surfaces draw the collection and what compile recorded are left out. `--full` prints the compiled file, and `--json` and `--module` are unchanged. The generated part of `CLAUDE.md`, `AGENTS.md` and `GEMINI.md` tells a session to run it before a first write, where it named the yaml file.

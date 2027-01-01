@@ -6,7 +6,16 @@ import { test, describe } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
-import { workspace, readFile, dt, writeModule, patchModulePkg, WS_MODULE, ENGINE_ROOT } from "../helpers/ws.ts"
+import {
+  workspace,
+  readFile,
+  dt,
+  writeModule,
+  patchModulePkg,
+  ownNotes,
+  WS_MODULE,
+  ENGINE_ROOT,
+} from "../helpers/ws.ts"
 import { MODULE_LINE_CAP, SKILL_DESCRIPTION_CAP, flatLength } from "../../src/record/collectionLine.ts"
 import { renderContributions } from "../../src/compile/lib/renderContributions.ts"
 import { emptyPackageCollections } from "../../src/compile/lib/emptyPackageCollections.ts"
@@ -63,7 +72,7 @@ const skillOf = (root: string, id: string, fm: string): void => {
 
 describe("a module's one line", () => {
   test("an installed package's head line has no node_modules path; a workspace module's keeps its path", () => {
-    const ws = workspace({ compile: false })
+    const ws = workspace({ compile: false, collections: ownNotes() })
     installPackage(ws.root, "racks", { collections: { "probe-shelves": shelves() } })
     fs.mkdirSync(path.join(ws.root, "data", "probe-shelves"), { recursive: true })
     fs.writeFileSync(path.join(ws.root, "data", "probe-shelves", "a.shelf.md"), "---\nname: a\n---\n")
@@ -128,7 +137,7 @@ describe("modules with no listed collection", () => {
 
 describe("an installed package's empty collection", () => {
   test("is a name on the No records yet line, and its line returns with its first record", () => {
-    const ws = workspace({ compile: false })
+    const ws = workspace({ compile: false, collections: ownNotes() })
     installPackage(ws.root, "racks", { collections: { "probe-shelves": shelves() } })
     compile(ws.root)
     let l = listingOf(ws.root)

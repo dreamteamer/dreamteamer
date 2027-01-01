@@ -1,7 +1,7 @@
 {
 	"name": "@probe/collide",
 	"version": "1.0.0",
-	"description": "A plain module whose notes collection collides with the skeleton's starter \u2014 a compile refusal on install.",
+	"description": "A plain module that ships a notes collection \u2014 a compile refusal where the workspace keeps its own.",
 	"dreamteamer": {},
 	"files": [
 		"collections"

@@ -1080,6 +1080,12 @@ export function compile(ws: Workspace): 0 {
   for (const source of sources) {
     if (contributedBy.has(source.name) || extensionNames.has(source.name) || modulePresets.has(source.name)) continue
     if (kinds.some(k => fs.existsSync(stagedKindDir(source.root, k)))) continue
+    // the workspace's own module before its first source: in a clone git kept none of init's empty folders
+    if (
+      source.name === wsModuleNameOf() &&
+      !fs.readdirSync(source.root, { withFileTypes: true }).some(e => e.isDirectory())
+    )
+      continue
     console.warn(
       `⚠ module "${source.name}" (${rel(source.root)}) contributed no recognised sources — its folder names must match a known kind (${kinds.join(", ")}) or it must ship a UI bundle at ui/app.js`
     )

@@ -12,6 +12,7 @@ import {
   dt,
   compileQuietly,
   compileError,
+  ownNotes,
   WS_MODULE,
   withProbeSetup,
   withProbeCollide,
@@ -99,7 +100,7 @@ const probe = (root, id, about, sub = "") => {
 }
 
 function withKit(opts = {}) {
-  const ws = workspace({ compile: false, pkg: { harnesses: ["claude-code", "demo"] } })
+  const ws = workspace({ compile: false, collections: ownNotes(), pkg: { harnesses: ["claude-code", "demo"] } })
   install(ws.root, opts)
   fs.mkdirSync(path.join(ws.root, "modules", WS_MODULE, "skills", "greet"), { recursive: true })
   fs.writeFileSync(
@@ -369,7 +370,7 @@ describe("the loader refuses what it cannot honour — at open, by name", () => 
     assert.deepEqual((await openWorkspace(c.root)).extensions.find(e => e.name === "probe-kit").setup, [])
   })
 
-  test("the synthetic provider loads as one unit with four inputs; the colliding module compiles only alone", async () => {
+  test("the synthetic provider loads as one unit with four inputs; the colliding module is refused beside a `notes` of the workspace's own", async () => {
     const a = workspace({ compile: false })
     withProbeSetup(a.root)
     const ws = await openWorkspace(a.root)
@@ -401,7 +402,7 @@ describe("the loader refuses what it cannot honour — at open, by name", () => 
       unit.inspect({ root: a.root, env: { PROBE_EMPTY: "1" } } as Partial<SetupContext> as SetupContext).checks,
       []
     )
-    const b = workspace({ compile: false })
+    const b = workspace({ compile: false, collections: ownNotes() })
     withProbeCollide(b.root)
     // reopened: the fixture's handle predates the dependency the helper just declared
     assert.match(compileError(await openWorkspace(b.root)), /name collision on collection "notes"/)
@@ -550,7 +551,11 @@ describe("a contributed harness that throws leaves the last good runtime untouch
 		bad: () => { throw new Error('renderer unavailable'); },
 	} });`
   test("the compile is refused, and the manifest, every descriptor and every harness file are byte-for-byte unchanged", () => {
-    const ws = workspace({ compile: false, pkg: { harnesses: ["claude-code", "good"] } })
+    const ws = workspace({
+      compile: false,
+      collections: ownNotes(),
+      pkg: { harnesses: ["claude-code", "good"] },
+    })
     install(ws.root, { entry: ENTRY2, descriptor: null })
     assert.equal(dt(ws.root, "compile").code, 0)
     fs.writeFileSync(

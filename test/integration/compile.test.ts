@@ -11,6 +11,7 @@ import path from "node:path"
 import {
   workspace,
   writeCollection,
+  ownNotes,
   simpleCollection,
   compileError,
   compileQuietly,
@@ -608,7 +609,7 @@ describe("the orientation block names the workspace", () => {
     // What the budget holds, BOTH generated blocks together: the orientation paragraph (with the
     // one-sentence record-report rule, which must fire on every reply that wrote records), and the
     // listing — its intro, the system collections one line each (the schema of schemas first), the
-    // workspace module with the starter `notes`, and the two engine mixins. Lower it when the blocks
+    // workspace module, which has no collection yet, and the two engine mixins. Lower it when the blocks
     // shrink rather than leaving slack, or the budget stops measuring anything. 49 → 39 when a
     // collection became one line and the listing got a block of its own.
     assert.ok(
@@ -1436,7 +1437,7 @@ describe("the orientation block is grouped by module", () => {
   // `repos` is an engine collection marked `internal: true`, so it renders in the system section —
   // with its `use when`, which compile carries onto the descriptor — and never as a domain line.
   test("the engine's own data collection renders with its use_when in the system section, never as a domain collection", () => {
-    const ws = workspace()
+    const ws = workspace({ collections: ownNotes() })
     const block = blockOf(ws)
     const dflt = block.indexOf("**Default**")
     assert.ok(dflt > 0, block)

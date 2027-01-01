@@ -366,6 +366,8 @@ scenario(
       "blocked, redacted, exit 1 (D57: a failed apply is a failure; the install itself stands)"
     )
     ok(dt(root, ["check"]).code === 0, "the workspace still checks")
+    // the workspace keeps a `notes` of its own, and the package ships one
+    ok(dt(root, ["add", "collections", "--name", "notes", "--description", "A note."]).code === 0, "its own notes")
     const pkg = fs.readFileSync(path.join(root, "package.json"), "utf8"),
       lock = fs.readFileSync(path.join(root, "package-lock.json"), "utf8")
     const mods = fs.readdirSync(path.join(root, "node_modules")).sort().join(",")

@@ -403,9 +403,7 @@ export async function initCommand(
       ".gitignore",
       ".env.example",
       ".vscode/extensions.json",
-      ...(wm
-        ? [`modules/${wm}/package.json`, `modules/${wm}/collections/notes.collection.yaml`]
-        : ["collections/notes.collection.yaml"]),
+      ...(wm ? [`modules/${wm}/package.json`] : []),
     ].filter(rel => fs.existsSync(path.join(root, rel)))
     const r = spawnSync("git", ["add", "--", ...paths], { cwd: root, stdio: "ignore" })
     const c =
