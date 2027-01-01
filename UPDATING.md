@@ -22,13 +22,13 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
-## Next release — row collections: `storage.format: csv`
+## 0.60.0 — row collections: `storage.format: csv`
 
 **A collection can keep its records as rows of CSV files.** `storage.format: csv` makes each record one line of a file, and the id names the file: `ledger/entries/2026-03/bread` is the row `bread` of `data/ledger/entries/2026-03.entry.csv`, so an id template like `'{{ date | date:YYYY-MM }}/{{ name | slug }}'` keeps one file per month. Every verb works on a row as on a file record (`list`, `get`, `add`, `set`, `rm`, `rename`, `check`, `commit`, `history`, `diff`, `revert`, the field verbs, `relocate`), or is refused with the reason: compile refuses `shape: folder`, `storage.under`, a body field, `accept` and `max_bytes` on a row collection, and a row collection as another's `under` parent. An id with no `/` has no file to live in and is refused.
 
 **What a row collection needs.**
 
-- **This engine, the next release, or later.** An older engine refuses `format: csv` at compile, so it never half-reads the data. Pin the new engine in a workspace before one of its collections says `csv`, and a module that ships one needs `dreamteamer.engine` set to at least this release.
+- **Engine 0.60.0 or later.** An older engine refuses `format: csv` at compile, so it never half-reads the data. Pin the new engine in a workspace before one of its collections says `csv`, and a module that ships one needs `dreamteamer.engine` set to at least `0.60.0`.
 - **The merge driver, once per clone.** Two branches that add or edit different rows of one file merge by row through `dt merge-file`, a plumbing verb git runs and nobody types. `dt install` writes one `.gitattributes` line per row collection (`<folder>/**/*.<suffix>.csv merge=dreamteamer-rows`) and registers `merge.dreamteamer-rows.driver` in the clone's local git config by absolute paths (neither `node` nor `dt` need be on PATH). Run `dt install` in each clone, and it covers a module-owned repository too; a linked worktree shares its clone's entry. `dt doctor` reports a clone without the entry, an entry whose paths are gone, and a leftover temp file beside the rows, with the command that removes it. Without the driver git conflicts on the file rather than merging it wrongly.
 - **Commits publish a file.** `dt commit <c>/<id>` stages the row's whole file, so it is refused, naming the other rows by id, when that file holds a pending row you did not name: name them too (or the collection), or work in separate git worktrees. A verb that commits by itself refuses the same way.
 - **A `number` or `integer` cell written by hand is spelled as the engine spells it**: no leading `+`, no extra zeros (`12.5`, not `12.50` or `012.5`), no `-0`, no more digits than a double keeps, and an exponent only from `1e+21` up or below `0.000001`. Every write rewrites the whole file, so any other spelling is refused on read, naming the file, line, row and field, rather than changed by a write to another row. Correct the cell by hand; `dt relocate` does not. A value that must keep its exact digits (an amount, a long id) is `type: string`.
@@ -38,7 +38,18 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 **`DT_WITHHOLD_VALUES=1` runs any verb, on any format, for a reader who may not see the data** (any value but empty, `0`, `false`, `no` and `off` sets it). JSON prints as its structure (scalars as type names, arrays as lengths, the top-level keys, every object below them as its key count), text as `<verb>: <n> lines withheld`, and a failure as `<verb>: refused` with a row file's `file:line` and the field names; the exit code is unchanged. A commit's subject is the one the caller gave; a subject the engine composes for one row still names it, so pass `-m` under the switch.
 
-**The public API** gains `readRow` and `writeRow`. `parseRecord`, `parseRecordText`, `serialize` and `idFromRecordPath` throw on a row collection, naming the row export to use, where they would have misread a row file.
+**The public API** gains `readRow` and `writeRow`, and for a host `pathToRecord` (for a row file its `id` is the file's container, not a record) and `diffRows` (the rows that differ between two versions of a row file; it throws on a version it cannot read). `parseRecord`, `parseRecordText`, `serialize` and `idFromRecordPath` throw on a row collection, naming the row export to use, where they would have misread a row file.
+
+**Known limits of this first release.**
+
+- **Converting from YAML keeps a number as the engine reads it.** A `number` written in a YAML file with more digits than a double keeps is converted to the value `dt get` already shows, and the extra digits are not carried. Declare such a field `type: string` before `dt relocate`.
+- **A rewrite may change the quotes around a plain cell** (`"12.5"` becomes `12.5`). The value is unchanged.
+- **After a column's type changes, `dt history`, `dt diff` and `dt revert` of a row fail** where an earlier version of its file holds a cell the new type cannot read. The data is not affected. For the same reason `dt commit` cannot publish the correction of a refused cell that is already committed; `git commit` can.
+- **A row's history begins again** when a rename and an edit of the same row share a commit, and can list another collection's commits when git sees a similar file moved in from that collection.
+- **A `dt relocate` that is killed is finished by running it again.** If the second run is refused over pending rows, `dt commit <c>` first. Nothing is lost in between: a file's records can be in both formats until then.
+- **Under `DT_WITHHOLD_VALUES` a refusal names the row file**, and the file's name is the container part of an id, so keep private text out of a container name. `rename-value` composes a subject with both values: pass `-m`.
+- **No verb declares `storage.format`.** Set it in the collection's source, then `dt compile` and `dt relocate`.
+- **A row's `dt history` is slower than a file record's**, about ten times on a file with forty commits.
 
 **Nothing to do** for a workspace with no row collection: no other format changed. `dt compile` as always.
 ## 0.59.0 — a compiled collection holds its fields once, and `dt get collections/<name>` is short
