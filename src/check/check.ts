@@ -307,7 +307,7 @@ export function check(
     violations.push({ file: rel(path.join(root, EXPORTS_FILE)), msg: e.message })
   }
   const external = { refs: 0, targets: new Set<string>() }
-  const inbound = new Set<string>() // every reference value, for the copy nothing references
+  const inbound = new Map<string, Set<string>>() // every reference value -> where it is held, for equal rows
 
   for (const [name, d] of descriptors) {
     const validate = ajv.compile(jsonSchemaOf(d))
@@ -395,9 +395,10 @@ export function check(
     const ids = equal.get(r.collection).get(JSON.stringify(parsed.get(r.collection).get(r.id)))
     return ids.length === 2 ? ids.map(id => `${r.collection}/${id}`) : undefined
   }
+  // equal values and an equal `created` cannot tell a copy from two records: both readings, no removal prescribed
   const twinNote = (twin: string[]): string =>
-    `${twin.join(" and ")} hold equal rows, as an interrupted rename leaves them. Remove the copy nothing references: dreamteamer rm ${twin.filter(r => !inbound.has(r)).join(" or ")}`
-  // a rename copies a row whole, `created` included, and an add stamps its own: two such rows are one record
+    `${twin.join(" and ")} hold equal rows: two records added together with equal values, which need nothing, or the copies an interrupted rename leaves — then point what references one at the other (dreamteamer set) and dreamteamer rm it. ${twin.map(r => (inbound.has(r) ? `${r} is referenced by ${[...inbound.get(r)].join(", ")}` : `nothing references ${r}`)).join("; ")}`
+  // a rename copies a row whole, `created` included, and an add stamps its own to the second: two such rows may be one record
   for (const [c, rows] of parsed)
     for (const [id, f] of rows) {
       const twin = f.created && twinOf(`${c}/${id}`)
@@ -448,7 +449,7 @@ export function check(
       const expected = expByRepo.get(fileRepo.get(index.get(relation.target).get(id)))?.get(id)
       if (sameMirror(relation, fields?.[relation.mirror], expected)) continue
       // a rename stopped part-way leaves two ids holding equal rows (design section 7); the rebuild
-      // would keep both, so the message names them and the copy to remove
+      // would keep both, so the message names them and what references each
       const twin = [`${relation.target}/${id}`, ...[fields[relation.mirror], expected].flat()].map(twinOf).find(Boolean)
       flag(
         where(relation.target, id),
@@ -468,7 +469,7 @@ export function check(
     soft = false
   ): void {
     if (typeof value !== "string") return
-    inbound.add(value)
+    inbound.set(value, (inbound.get(value) ?? new Set<string>()).add(file))
     if (value.startsWith("@")) return // runtime tokens (@me, @initiator) are legal
     // The SAME parser the store writes through (src/namespace.ts) — `check` disagreeing with the
     // write path about where a namespace ends would flag valid records and pass invalid ones.

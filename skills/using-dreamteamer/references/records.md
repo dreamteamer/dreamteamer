@@ -238,7 +238,8 @@ every inbound reference; `dt rename` moves the file and rewrites
 every inbound ref in the same WRITE — `dt commit` then publishes the whole rename together (the
 entanglement guard prints the set to name). a row's id names its file, so renaming a row to
 another `<file>/` MOVES it between files, rewriting references the same way; a killed rename leaves
-the row under both ids, and `dt check` names the copy nothing references to `dt rm`. **never
+the row under both ids, and `dt check` warns of both with what references each — repoint, then `dt rm`
+the copy (two rows added with equal values look the same, and need nothing). **never
 delete a referenced record** — `rm` refuses while anything points at it, unless that field
 declares `on_delete: set-null`, which clears it instead; retarget first. **a changed title
 never changes the id.** **one logical change, one commit** — a bulk import is ONE change, not

@@ -1,9 +1,9 @@
 // Tier 2 — `dt check`, `relations rebuild` and `dt exports` on a row collection (`storage.format: csv`).
 // A row's violation names its file, its line and its id; a file that will not decode is one violation
 // naming the line; a file that is not canonical, or past 2,000 rows or 256 KB, is a warning; a `.csv`
-// that is not a row file is a stray. After a rename killed part-way `check` names the two ids holding
-// equal rows and the copy to `dt rm`. Rebuild writes each file once, exports reads each once. Generated
-// data only.
+// that is not a row file is a stray. Two ids holding equal rows — a rename killed part-way, or two
+// records added with equal values — are a warning naming both readings and what references each, and
+// prescribing no removal. Rebuild writes each file once, exports reads each once. Generated data only.
 import { test, describe } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -247,13 +247,13 @@ test("compile's listing judges a package's row collection by its file names, rea
   assert.equal(rowStats().opens, opened, "and no row file was read")
 })
 
-describe("an interrupted rename: check names the two ids and the copy to remove", () => {
+describe("an interrupted rename: check names the two ids and what references each", () => {
   // the three writes of a rename to another file: the insert into May, the references, the removal from March
   for (const [step, at, copy] of [
     ["insert", "after:2026-05.entry.csv", "2026-05/e1"],
     ["the reference rewrite", "before:2026-03.entry.csv", "2026-03/e1"],
   ]) {
-    test(`killed after ${step}: check names ${copy} as the copy to dt rm, and is clean after it`, () => {
+    test(`killed after ${step}: check names ${copy} as referenced by nothing, and is clean after its dt rm`, () => {
       const fx = full()
       const r = dtKilled(fx, at, "rename", `${E}/2026-03/e1`, "2026-05/e1")
       assert.equal(r.code, 9, r.stderr)
@@ -263,7 +263,7 @@ describe("an interrupted rename: check names the two ids and the copy to remove"
       assert.match(
         stale.stdout,
         new RegExp(
-          `entries: stale — ${esc(E)}/2026-0[35]/e1 and ${esc(E)}/2026-0[35]/e1 hold equal rows, as an interrupted rename leaves them\\. Remove the copy nothing references: dreamteamer rm ${esc(`${E}/${copy}`)}$`,
+          `entries: stale — ${esc(E)}/2026-0[35]/e1 and ${esc(E)}/2026-0[35]/e1 hold equal rows: .*the copies an interrupted rename leaves.* nothing references ${esc(`${E}/${copy}`)}(;|$)`,
           "m"
         )
       )
@@ -277,7 +277,7 @@ describe("an interrupted rename: check names the two ids and the copy to remove"
   }
 })
 
-test("a killed rename of a row no inverse field joins: check names the two ids and the dt rm of the copy", () => {
+test("a killed rename of a row no inverse field joins: check names the two ids and both readings", () => {
   const fx = full()
   fx.store.add(T, { name: "t1", date: "2026-03-02" })
   fx.git(["add", "-A"])
@@ -286,7 +286,38 @@ test("a killed rename of a row no inverse field joins: check names the two ids a
   dropLock(fx)
   const out = check(fx).stdout
   assert.match(out, new RegExp(`${T}/2026-03/t1 and ${T}/2026-05/t1 hold equal rows`))
-  assert.match(out, /Remove the copy nothing references: dreamteamer rm /)
+  assert.match(out, /need nothing, or the copies an interrupted rename leaves/)
+})
+
+test("two rows added with equal values and one created: a warning with both readings, no removal prescribed, what references each; exit 0", () => {
+  const fx = full()
+  for (const id of ["2026-04/ea", "2026-04/eb"])
+    fx.store.add(E, { name: "e9", date: "2026-04-20", amount: "9.00" }, { id })
+  const s = new Store({ root: fx.root })
+  const created = s.read(E, "2026-04/ea").fields.created
+  rewriteRows(s.descriptor(E), file(fx, E, "2026-04"), f => (f.name === "e9" ? { ...f, created } : f))
+  for (const n of ["n8", "n9"]) fx.store.add("notes", { name: n })
+  const alone = check(fx)
+  assert.equal(alone.code, 0, alone.stdout)
+  assert.match(
+    alone.stdout,
+    new RegExp(
+      `⚠ ${esc(E)}/2026-04/ea and ${esc(E)}/2026-04/eb hold equal rows: two records added together with equal values, which need nothing, or the copies`
+    )
+  )
+  assert.match(
+    alone.stdout,
+    new RegExp(`nothing references ${esc(E)}/2026-04/ea; nothing references ${esc(E)}/2026-04/eb`)
+  )
+  assert.doesNotMatch(alone.stdout, /Remove the copy|dreamteamer rm ledger/)
+  fx.store.set("notes", "n8", { entry: `${E}/2026-04/ea` })
+  fx.store.set("notes", "n9", { entry: `${E}/2026-04/eb` })
+  const both = check(fx)
+  assert.equal(both.code, 0, both.stdout)
+  assert.match(
+    both.stdout,
+    new RegExp(`${esc(E)}/2026-04/ea is referenced by \\S*n8\\S*; ${esc(E)}/2026-04/eb is referenced by \\S*n9`)
+  )
 })
 
 test("inverse fields stay consistent through add, set, rename, set-null and rm on rows: check is clean after each", () => {
