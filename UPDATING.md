@@ -29,7 +29,7 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 **`.dreamteamer/collections/<name>.collection.yaml` has no top-level `fields`.** It held every field twice, once as authored and once resolved. It keeps the resolved ones, under `compiled.fields`, and is about a third smaller.
 
 - Anything that asks the engine is unchanged: `--json`, `store.descriptor()`, an extension's `analyze`. They still answer `fields` as authored.
-- **A script of yours that opens the yaml file and reads `fields`** gets nothing. Read `compiled.fields` instead; every engine since 0.33.0 writes it. Two differences: it also holds the fields the engine adds (`id`, `created`, `last_modified`), named in `compiled.injected`, and every field has its `title`. To find such scripts: `grep -rn "collection.yaml" bin scripts modules`.
+- **A script of yours that opens the yaml file and reads `fields`** gets nothing. Read `compiled.fields` instead; every engine since 0.33.0 writes it. Two differences: it also holds the fields the engine adds (`id`, `created`, `last_modified`), named in `compiled.injected`, and every field has its `title`. To find such scripts, tests included: `git grep -n "collection.yaml" -- '*.js' '*.mjs' '*.cjs' '*.ts' '*.py'`.
 
 **Compile warns when a `use_when` starts with a capital.** The listing prints "Use when " before it. Start it in lower case; put a word before a name (`a Figma file arrives`). Nothing fails on it.
 
