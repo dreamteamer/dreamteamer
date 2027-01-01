@@ -297,6 +297,28 @@ describe("relocate: what cannot be carried, and refusals", () => {
     assert.deepEqual(dry.plan.problems, [`${T}: cannot be carried — ids that differ only in letter case: 2`])
   })
 
+  test("on the way to rows, two file names differing only in letter case stop the plan", () => {
+    const fx = seeded()
+    const T = "ledger/cased"
+    const desc = (format: string) => ({
+      storage: { format, suffix: "case" },
+      ids: MONTHLY,
+      fields: { name: { type: "string" }, date: { type: "date" } },
+    })
+    declare(fx, "csv", T, desc("csv"))
+    const dir = path.join(fx.root, "data", T)
+    fs.mkdirSync(path.join(dir, "mon"), { recursive: true })
+    fs.writeFileSync(path.join(dir, "Mon.case.csv"), "id,name\na,mark-1\n")
+    fs.writeFileSync(path.join(dir, "mon", "b.case.yaml"), "name: mark-2\n")
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "cased"])
+    const dry = dryRun(fx, T)
+    assert.equal(dry.code, 1)
+    assert.deepEqual(dry.plan.problems, [`${T}: cannot be carried — file names that differ only in letter case: 2`])
+    assert.notEqual(fx.dt("relocate", T).code, 0)
+    assert.ok(fs.existsSync(path.join(dir, "mon", "b.case.yaml")), "nothing was moved")
+  })
+
   test("a row file not in canonical form is rewritten canonical, and nothing else changes", () => {
     const fx = seeded()
     declare(fx, "csv")

@@ -37,6 +37,7 @@ import { relationsOf } from "../record/relationsOf.ts"
 import { storageOf } from "../record/storageOf.ts"
 import type { ExportRefs, Relation } from "../record/types.ts"
 import { walk } from "../lib/walk.ts"
+import { escapeRe } from "../lib/escapeRe.ts"
 import { exportsFacts } from "../runtime/exportsFacts.ts"
 import { loadDescriptors } from "../runtime/loadDescriptors.ts"
 import { namespaces as compiledNamespaces, readManifest, runtimeDir } from "../runtime/runtime.ts"
@@ -195,6 +196,10 @@ export function check(
       else offers.set(id, [f])
     }
     const shape = storageOf(d).shape ?? "file"
+    // a record in the format the descriptor does not say: the half of a format change relocate finishes
+    const drift = new RegExp(`\\.${escapeRe(storageOf(d).suffix)}\\.${isRows(d) ? "(md|yaml|json)" : "csv"}$`)
+    const other = (f: string): string | undefined =>
+      drift.test(f) ? `kept in the other format — run: dreamteamer relocate ${name}` : undefined
     if (fs.existsSync(dir) && shape === "folder") {
       // a FILE record at the root of a folder-shape collection is the state a collection is in
       // right after its shape changed — named as such, with the verb that finishes the change
@@ -221,9 +226,9 @@ export function check(
       for (const f of walk(dir)) {
         const container = recordIdOf(d, path.relative(dir, f))
         if (container === null) {
-          const note = f.endsWith(".csv")
-            ? `not a row file: ${name} keeps rows in <file>.${storageOf(d).suffix}.csv`
-            : undefined
+          const note =
+            other(f) ??
+            (f.endsWith(".csv") ? `not a row file: ${name} keeps rows in <file>.${storageOf(d).suffix}.csv` : undefined)
           strays.push({ collection: name, file: rel(f), note })
           continue
         }
@@ -252,7 +257,7 @@ export function check(
       for (const f of walk(dir)) {
         const id = idFromRecordPath(d, path.relative(dir, f))
         if (id === null) {
-          strays.push({ collection: name, file: rel(f) })
+          strays.push({ collection: name, file: rel(f), note: other(f) })
           continue
         }
         // One id is one file. Under a fixed-extension format this cannot happen; under `binary` it can.

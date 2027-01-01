@@ -12,6 +12,7 @@ import { seedOnce, workspace, dt } from "../helpers/ws.ts"
 import type { Fixture } from "../helpers/ws.ts"
 import { dropLock, dtKilled, gitPaths, onlyRows } from "../helpers/rows.ts"
 import { Store } from "../../src/store/Store.ts"
+import { storageOf } from "../../src/record/storageOf.ts"
 import { rewriteRows, rowStats } from "../../src/store/lib/rowFile.ts"
 import { columnsOf, encodeRows } from "../../src/record/rowsCsv.ts"
 import { planExports } from "../../src/exports/planExports.ts"
@@ -192,6 +193,28 @@ describe("check on rows: every violation names file, line and id", () => {
         "m"
       )
     )
+  })
+
+  test("a record kept in the other format is named, with the relocate that finishes the change", () => {
+    const fx = full()
+    const yaml = path.join(fx.root, "data", E, "2026-05", "e9.entry.yaml")
+    fs.mkdirSync(path.dirname(yaml), { recursive: true })
+    fs.writeFileSync(yaml, "name: e9\n")
+    const suffix = storageOf(fx.store.descriptor("notes")).suffix
+    fs.writeFileSync(path.join(fx.root, "data", "notes", `2026-05.${suffix}.csv`), "id,name\nn9,n9\n")
+    const r = check(fx)
+    assert.equal(r.code, 0, r.stdout)
+    for (const [c, f] of [
+      [E, `data/${E}/2026-05/e9.entry.yaml`],
+      ["notes", `data/notes/2026-05.${suffix}.csv`],
+    ])
+      assert.match(
+        r.stdout,
+        new RegExp(
+          `^⚠ ${esc(f)} — unrecognized file in ${esc(c)} folder \\(kept in the other format — run: dreamteamer relocate ${esc(c)}\\)$`,
+          "m"
+        )
+      )
   })
 
   test("a row file whose collection is gone is unread data, warned about", () => {

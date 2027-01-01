@@ -162,10 +162,11 @@ export function relocateFormat(store: Store, collection: string, dryRun: boolean
       bump(kindOf((e as Error).message))
     }
   }
-  // on the way back to files, two ids that differ only in letter case would be one file where case is ignored
-  const lower = groupBy(toRows ? [] : all.keys(), id => id.toLowerCase())
-  const clash = [...lower.values()].filter(g => g.length > 1).flat().length
-  if (clash) problems["ids that differ only in letter case"] = clash
+  // two ids (to files) or two containers (to rows) that differ only in letter case would be one file
+  // where case is ignored
+  const names = toRows ? new Set([...all.keys()].map(id => id.slice(0, Math.max(0, id.lastIndexOf("/"))))) : all.keys()
+  const clash = [...groupBy(names, n => n.toLowerCase()).values()].filter(g => g.length > 1).flat().length
+  if (clash) problems[`${toRows ? "file names" : "ids"} that differ only in letter case`] = clash
   const to = (r: Rec): string => (toRows ? fileOfRow(dir, d, r.id) : store.filePath(d, r.id, undefined, r.fields))
   const plan: FormatPlan = {
     collection,
