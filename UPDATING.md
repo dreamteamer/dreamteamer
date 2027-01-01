@@ -22,7 +22,7 @@ then `npx dreamteamer compile` and `npx dreamteamer check`.
 
 ---
 
-## Next release — `dt init` creates no collection
+## 0.61.0 — `dt init` creates no collection
 
 **A new workspace starts with no collection of its own.** `dt init` used to write `modules/default/collections/notes.collection.yaml`, a starter to rename or replace. It took a name a module may own, so installing a module that ships `notes` was refused in every new workspace. Now `init` writes no collection, and everything else as before. The first collection is yours (`dt add collections --name <name>`) or a module's (`dt install <package>`).
 
