@@ -19,7 +19,8 @@
 //     is read: every write rewrites the whole file, so a cell it would spell otherwise (`12.50`, a
 //     17-digit number, `-0`) would change under a write to another row. Refused on read instead.
 //   - boolean        → `true` / `false`.
-//   - array / object → compact JSON, object keys sorted, then quoted as any string is.
+//   - array / object → compact JSON, object keys sorted, always quoted. Only that text is read, as for a
+//     number: the numbers inside one would change the same way.
 import type { Descriptor, Fields } from "../types.ts"
 import { jsonSchemaOf, storedFieldsOf } from "./descriptor.ts"
 import { storageOf } from "./storageOf.ts"
@@ -162,6 +163,8 @@ function parseCsv(text: string): { cells: RawCell[]; line: number }[] {
 /** How the engine writes a number, in words: a refused cell is for its author to correct, never rewritten. */
 const NUMBER_RULE =
   " — write the cell as the engine writes numbers: no leading +, no leading zeros, no trailing zeros after the decimal point, no -0, no more digits than a double keeps (for more, declare the field `type: string`), an exponent only from 1e+21 up or below 0.000001"
+const JSON_RULE =
+  " — a list or map cell must be written the way the engine writes it: in quotes, no spaces between items, a map's keys sorted and each once, numbers as the engine writes numbers"
 
 function decodeCell(col: CsvColumn, c: RawCell, where: string): unknown {
   if (c.text === "" && !c.quoted) return undefined
@@ -180,10 +183,12 @@ function decodeCell(col: CsvColumn, c: RawCell, where: string): unknown {
       return c.text === "true" ? true : c.text === "false" ? false : bad()
     default:
       try {
-        return JSON.parse(c.text)
+        const parsed: unknown = JSON.parse(c.text)
+        if (encodeCell(col, parsed, where) === (c.quoted ? quote(c.text) : c.text)) return parsed
       } catch {
-        return bad()
+        /* not JSON: refused below, with the same words */
       }
+      return bad(JSON_RULE)
   }
 }
 

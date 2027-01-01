@@ -99,7 +99,15 @@ export function manifestOf(d: Descriptor, records: Iterable<{ id: string; fields
     more.created += f.created ? 1 : 0
     for (const [name, def] of fields.filter(([k]) => f[k] !== undefined)) {
       const v = f[name]
-      const n = typeof v === "number" ? v.toFixed(6) : /^-?\d+\.\d+$/.test(String(v)) ? String(v) : null
+      // from 1e21 up `toFixed` answers with an exponent; such a number is whole
+      const n =
+        typeof v === "number"
+          ? Math.abs(v) < 1e21
+            ? v.toFixed(6)
+            : `${BigInt(v)}`
+          : /^-?\d+\.\d+$/.test(String(v))
+            ? String(v)
+            : null
       if (targetsOf(def)) more.refs[name] = (more.refs[name] ?? 0) + [v].flat().length
       else if (n !== null) m.sums[`${c}|${name}`] = String(BigInt(m.sums[`${c}|${name}`] ?? 0) + scaled(n))
     }

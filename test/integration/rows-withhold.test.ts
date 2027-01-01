@@ -350,7 +350,7 @@ describe("value withholding: cell text that looks like the engine's own words", 
     put(`${S}.csv:12`)
     seen(await dt(fx.root, ["get", `${R}/2026-03/a`], "yes"))
     put(`1`)
-    fs.appendFileSync(file, `c,c,2026-03-02,,"{""${S}key"":""v"",""Otherword"":2}"\n`)
+    fs.appendFileSync(file, `c,c,2026-03-02,,"{""Otherword"":2,""${S}key"":""v""}"\n`)
     const c = await dt(fx.root, ["get", `${R}/2026-03/c`, "--json"], "true")
     assert.equal(c.code, 0, c.stderr)
     seen(c)
