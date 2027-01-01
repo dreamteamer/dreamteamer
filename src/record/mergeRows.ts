@@ -36,7 +36,8 @@ function cellsOf(line: string): string[] {
 /**
  * One side as header and rows. `broken` says why it cannot be merged by row: what the engine never
  * writes — no header (a zero-byte side: the engine keeps an emptied file as its header line), a
- * first column that is not `id`, a quoted id cell, one id twice. Merged by row, the first gave a
+ * first column that is not `id`, a quoted id cell, one id twice, a column twice, a row of another
+ * width than the header, a row with no id (each of these `dt` refuses to read). Merged by row, the first gave a
  * header of `id,` that nothing reads, and a quoted id was taken for another record.
  */
 function read(text: string, mustHaveHeader: boolean): Side {
@@ -47,7 +48,17 @@ function read(text: string, mustHaveHeader: boolean): Side {
   const rows = new Map<string, string[]>()
   if (!lines.length) return { header: [], rows, broken: mustHaveHeader ? "has no header line" : null }
   const [head, ...body] = lines.map(cellsOf)
-  let broken = head[0] === "id" ? null : `holds a first column that is not id (${head[0]})`
+  const wide = body.find(c => c.length !== head.length)
+  let broken =
+    head[0] !== "id"
+      ? `holds a first column that is not id (${head[0]})`
+      : new Set(head).size < head.length
+        ? "names a column twice"
+        : wide
+          ? `holds a row of ${wide.length} cells, the header has ${head.length}`
+          : body.some(c => !c[0].trim())
+            ? "holds a row with no id"
+            : null
   for (const c of body) {
     if (c[0].startsWith('"')) broken ??= `holds a quoted id cell (${c[0]})`
     if (rows.has(c[0])) broken ??= `holds the id ${c[0]} twice`

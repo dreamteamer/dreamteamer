@@ -529,3 +529,15 @@ test("each side of a conflicting row already holds every cell that merged cleanl
   assert.deepEqual(m.conflicts, [{ id: "a", fields: ["text"] }])
   assert.ok(m.text.includes(block("a,2026-04-09,ours,2.00", "a,2026-04-09,theirs,2.00")))
 })
+
+// review finding the-merge-driver-merges-a-malformed-side-clean-and-drops-what-it-held
+test("a side dt would refuse to read — a cell past the header, a column named twice, a row with no id — is a whole-file conflict", () => {
+  const base = "id,name,note\na,A,one\nb,B,two\n"
+  for (const [theirs, why] of [
+    ["id,name,note\na,A,one,EXTRA\nb,B,two\n", "a side holds a row of 4 cells, the header has 3"],
+    ["id,name,note,note\na,A,one,X\nb,B,two,Y\n", "a side names a column twice"],
+    [`${base}   \n`, "a side holds a row of 1 cells, the header has 3"],
+    [`${base},C,three\n`, "a side holds a row with no id"],
+  ])
+    assert.deepEqual(mergeRowsText(base, base, theirs).conflicts, [{ id: "(the whole file)", fields: [why] }])
+})
