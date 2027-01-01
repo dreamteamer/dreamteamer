@@ -98,7 +98,19 @@ test("set-field: a column whose cells change encoding is rewritten under the new
   assert.equal(s.read(R, "2026-03/r1").fields.tag, "t1")
 })
 
-test("set-field to a type a held value cannot take is refused for rows, naming the row; nothing changes", () => {
+test("set-field between scalar types reads each cell's text under the new type, both ways", () => {
+  const fx = seeded()
+  for (const [type, want] of [
+    ["string", "1"],
+    ["number", 1],
+  ] as [string, unknown][]) {
+    const r = fx.dt("set-field", R, "--name", "amount", "--type", type)
+    assert.equal(r.code, 0, r.stderr)
+    assert.equal(new Store({ root: fx.root }).read(R, "2026-03/r1").fields.amount, want, type)
+  }
+})
+
+test("set-field to a type a held value cannot take is refused for rows, naming the file and line, no value; nothing changes", () => {
   const fx = seeded()
   const s = new Store({ root: fx.root })
   const files = rowFilesIn(s.dir(s.descriptor(R)), s.descriptor(R))
@@ -106,7 +118,8 @@ test("set-field to a type a held value cannot take is refused for rows, naming t
   const n = commits(fx)
   const r = fx.dt("set-field", R, "--name", "memo", "--type", "integer")
   assert.notEqual(r.code, 0)
-  assert.match(r.stderr, /r1: field memo is integer but holds "memo 1, with a comma"/)
+  assert.match(r.stderr, /2026-03\.\w+\.csv: line 2: field memo cannot be read as integer — nothing was written/)
+  assert.doesNotMatch(r.stderr, /memo 1/)
   assert.deepEqual(
     files.map(f => fs.readFileSync(f, "utf8")),
     was
