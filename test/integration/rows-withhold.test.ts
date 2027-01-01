@@ -315,3 +315,42 @@ describe("value withholding", () => {
     }
   })
 })
+
+describe("value withholding: cell text that looks like the engine's own words", () => {
+  test("a cell reading `field <word>` or `<name>.csv:<n>`, and a map cell's keys, are not printed", async () => {
+    const S = "Zzsecret"
+    const fx = workspace({
+      namespaces: ["ledger"],
+      collections: {
+        [R]: {
+          storage: { format: "csv" },
+          ids: { from: "{{ date | date:YYYY-MM }}/{{ name | slug }}" },
+          fields: {
+            name: { type: "string" },
+            date: { type: "date" },
+            amount: { type: "integer" },
+            meta: { type: "map" },
+          },
+        },
+      },
+    })
+    const file = path.join(fx.root, "data", R, "2026-03.entry.csv")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    const put = (amount: string) => fs.writeFileSync(file, `id,name,date,amount,meta\na,a,2026-03-01,${amount},\n`)
+    const seen = (r: Run) => assert.ok(!(r.stdout + r.stderr).includes(S), r.stdout + r.stderr)
+    put(`field ${S}cell x`)
+    const a = await dt(fx.root, ["list", R], "1")
+    assert.equal(a.code, 1)
+    assert.match(a.stderr, /2026-03\.entry\.csv/, "the file is still named")
+    seen(a)
+    seen(await dt(fx.root, ["add", R, "--name", "b", "--date", "2026-04-01", "--amount", `field ${S} x`], "1"))
+    put(`${S}.csv:12`)
+    seen(await dt(fx.root, ["get", `${R}/2026-03/a`], "yes"))
+    put(`1`)
+    fs.appendFileSync(file, `c,c,2026-03-02,,"{""${S}key"":""v"",""Otherword"":2}"\n`)
+    const c = await dt(fx.root, ["get", `${R}/2026-03/c`, "--json"], "true")
+    assert.equal(c.code, 0, c.stderr)
+    seen(c)
+    assert.doesNotMatch(c.stdout, /Otherword/)
+  })
+})

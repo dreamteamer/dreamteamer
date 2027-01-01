@@ -4,9 +4,9 @@
 // error — and no verb is edited for it.
 //
 // What is printed, and the one rule it rests on. JSON: every scalar as its type name, every array as
-// its length, and an object by its keys only when every key is NAME-shaped — letters and `_` only, an
-// engine key's leading `$` allowed (`$file`), no digit, hyphen, slash, dot or space — else as its key
-// count. There is no descriptor at this boundary,
+// its length, and the top-level object by its keys only when every key is NAME-shaped — letters and `_`
+// only, an engine key's leading `$` allowed (`$file`), no digit, hyphen, slash, dot or space — else as its
+// key count; every object below the top (a map cell's keys are data) as its key count. There is no descriptor at this boundary,
 // so a field name cannot be told from an id by lookup; an id is a path or a slug, and slugs join words
 // with `-` and carry digits and dates. The loss, stated: an id that is one word of letters, used as a
 // map key, would print. Text: `<verb>: <n> lines withheld`. A failure: `<verb>: refused`, then each
@@ -17,12 +17,12 @@ import { spawnSync } from "node:child_process"
 const NAME = /^\$?[A-Za-z_]+$/
 
 /** A JSON value's structure: scalars as type names, arrays as lengths, an object as its keys or its key count. */
-export function structure(v: unknown): unknown {
+export function structure(v: unknown, top = true): unknown {
   if (Array.isArray(v)) return v.length
   if (v === null || typeof v !== "object") return v === null ? "null" : typeof v
   const keys = Object.keys(v)
-  return keys.every(k => NAME.test(k))
-    ? Object.fromEntries(keys.map(k => [k, structure((v as Record<string, unknown>)[k])]))
+  return top && keys.every(k => NAME.test(k))
+    ? Object.fromEntries(keys.map(k => [k, structure((v as Record<string, unknown>)[k], false)]))
     : keys.length
 }
 
@@ -47,8 +47,10 @@ export function withheld(bin: string, args: string[]): number {
   })
   const verb = args.find(a => !a.startsWith("-")) ?? "dt"
   const code = r.status ?? 1
-  const at = [...r.stderr.matchAll(/([\w./-]+\.csv)(?::| line |: line )(\d+)/g)].map(m => `${m[1]}:${m[2]}`)
-  const fields = [...r.stderr.matchAll(/\bfield ([A-Za-z_]+)(?=[\s:,]|$)/gm)].map(m => `field ${m[1]}`)
+  // the engine writes a value or an id in quotes or in parentheses, and its own words outside them
+  const said = r.stderr.replace(/"(?:[^"\\\n]|\\.)*"|\([^)\n]*\)/g, "")
+  const at = [...said.matchAll(/^(?:✖ )?([\w./-]+\.csv)(?::| line |: line )(\d+)/gm)].map(m => `${m[1]}:${m[2]}`)
+  const fields = [...said.matchAll(/\bfield ([A-Za-z_]+)(?=[\s:,]|$)/gm)].map(m => `field ${m[1]}`)
   process.stdout.write(shown(r.stdout, verb))
   process.stderr.write(
     code ? `${[`${verb}: refused`, ...new Set([...at, ...fields])].join("\n")}\n` : shown(r.stderr, verb)

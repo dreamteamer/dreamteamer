@@ -18,8 +18,8 @@ import { fileURLToPath } from "node:url"
 // script's, and a `-w` among them is its own flag, never this CLI's workspace.
 const GLOBAL_FLAG = /^(--workspace|-w|--vault)(=|$)/
 
-// DT_WITHHOLD_VALUES=1: the same command, run as a child, printed as structure only (src/lib/withhold.ts)
-if (process.env.DT_WITHHOLD_VALUES === "1") {
+// DT_WITHHOLD_VALUES set (to anything but 0, false, no, off): the same command, run as a child, printed as structure only (src/lib/withhold.ts)
+if (!/^(0|false|no|off)?$/i.test(process.env.DT_WITHHOLD_VALUES ?? "")) {
   const { withheld } = await import(engineEntry("lib/withhold"))
   process.exit(withheld(fileURLToPath(import.meta.url), process.argv.slice(2)))
 }
