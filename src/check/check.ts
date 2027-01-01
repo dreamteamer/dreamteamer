@@ -395,6 +395,14 @@ export function check(
     const ids = equal.get(r.collection).get(JSON.stringify(parsed.get(r.collection).get(r.id)))
     return ids.length === 2 ? ids.map(id => `${r.collection}/${id}`) : undefined
   }
+  const twinNote = (twin: string[]): string =>
+    `${twin.join(" and ")} hold equal rows, as an interrupted rename leaves them. Remove the copy nothing references: dreamteamer rm ${twin.filter(r => !inbound.has(r)).join(" or ")}`
+  // a rename copies a row whole, `created` included, and an add stamps its own: two such rows are one record
+  for (const [c, rows] of parsed)
+    for (const [id, f] of rows) {
+      const twin = f.created && twinOf(`${c}/${id}`)
+      if (twin) notes.set(twin.join(), `⚠ ${twinNote(twin)}`)
+    }
 
   // relations: mirrors are DERIVED state
   // The owning side's foreign key is the truth; the mirror on the target is a cache of it, kept by
@@ -445,7 +453,7 @@ export function check(
       flag(
         where(relation.target, id),
         twin
-          ? `${relation.mirror}: stale — ${twin.join(" and ")} hold equal rows, as an interrupted rename leaves them. Remove the copy nothing references: dreamteamer rm ${twin.filter(r => !inbound.has(r)).join(" or ")}`
+          ? `${relation.mirror}: stale — ${twinNote(twin)}`
           : `${relation.mirror}: stale — run: dreamteamer relations rebuild ${relation.target}`
       )
     }

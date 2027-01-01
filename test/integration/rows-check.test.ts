@@ -277,6 +277,18 @@ describe("an interrupted rename: check names the two ids and the copy to remove"
   }
 })
 
+test("a killed rename of a row no inverse field joins: check names the two ids and the dt rm of the copy", () => {
+  const fx = full()
+  fx.store.add(T, { name: "t1", date: "2026-03-02" })
+  fx.git(["add", "-A"])
+  fx.git(["commit", "-qm", "tag"])
+  assert.equal(dtKilled(fx, "after:2026-05.tag.csv", "rename", `${T}/2026-03/t1`, "2026-05/t1").code, 9)
+  dropLock(fx)
+  const out = check(fx).stdout
+  assert.match(out, new RegExp(`${T}/2026-03/t1 and ${T}/2026-05/t1 hold equal rows`))
+  assert.match(out, /Remove the copy nothing references: dreamteamer rm /)
+})
+
 test("inverse fields stay consistent through add, set, rename, set-null and rm on rows: check is clean after each", () => {
   const fx = full()
   const steps: [string, () => void][] = [
