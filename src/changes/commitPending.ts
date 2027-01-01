@@ -518,7 +518,8 @@ function sample(store: Store, repo: string, dirs: string[]): { cwd: string; rows
 
 /**
  * A row renamed is a `rm` of its old id and an `add` of its new one holding the same fields, and the
- * records whose only change is that reference, rewritten. Naming the new id names them all: they are one
+ * records whose only change is that reference, rewritten. With a second equal row removed or added, nothing
+ * says which was renamed (as in `formerOf`, a row's history), and none is followed. Naming the new id names them all: they are one
  * change, and the row-file refusal would otherwise refuse the rename over its own old row.
  */
 function followRenames(targets: Targets, sampled: { cwd: string; rows: Row[] }[]): void {
@@ -532,8 +533,9 @@ function followRenames(targets: Targets, sampled: { cwd: string; rows: Row[] }[]
   for (const [ref, { collection }] of [...targets.records]) {
     const now = all.find(r => r.fields && r.verb === "add" && `${r.collection}/${r.id}` === ref)
     const same = (r: SampledRow): boolean =>
-      r.verb === "rm" && r.collection === collection && text(r, "was") === text(now, "now")
-    const old = now && all.find(r => r.fields && same(r))
+      r.verb !== "set" && r.collection === collection && text(r, r.verb === "rm" ? "was" : "now") === text(now, "now")
+    const equal = now ? all.filter(r => r.fields && same(r)) : [] // the added row, and its old id when that is one
+    const old = equal.length === 2 && equal.find(r => r.verb === "rm")
     if (!old) continue
     const from = `${collection}/${old.id}`
     targets.records.set(from, old)

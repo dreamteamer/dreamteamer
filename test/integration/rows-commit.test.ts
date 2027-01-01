@@ -182,6 +182,31 @@ describe("dt commit", () => {
     assert.equal(fx.dt("check").code, 0)
   })
 
+  test("a rename beside another removed row that is equal: the commit holds the add alone, never a guess", () => {
+    const fx = seeded()
+    const put = (month: string, id: string) =>
+      fs.appendFileSync(file(fx, E, month), `${id},2026-03-01T09:00:00+02:00,twin,2026-03-01,,,,\n`)
+    put("2026-03", "a1")
+    put("2026-04", "a2")
+    fx.git(["commit", "-qam", "twins"])
+    for (const args of [
+      ["rename", `${E}/2026-04/a2`, "2026-06/b"],
+      ["rm", `${E}/2026-03/a1`],
+      ["commit", `${E}/2026-06/b`, "-m", "b"],
+    ]) {
+      const r = fx.dt(...args)
+      assert.equal(r.code, 0, `${args.join(" ")}: ${r.stderr}`)
+    }
+    assert.equal(fx.git(["show", "--format=", "--name-only", "HEAD"]), `data/${E}/2026-06.entry.csv`)
+    assert.deepEqual(pending(fx), [`rm ${E}/2026-03/a1`, `rm ${E}/2026-04/a2`])
+    // with one removal left that equals it, a rename is followed as ever
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "the rest"])
+    assert.equal(fx.dt("rename", `${E}/2026-06/b`, "2026-07/c").code, 0)
+    assert.equal(fx.dt("commit", `${E}/2026-07/c`, "-m", "c").code, 0)
+    assert.equal(dirty(fx), "")
+  })
+
   test("a rename is refused when a file it dirtied holds another session's pending row", () => {
     const fx = seeded()
     fx.store.set(E, "2026-04/e5", { memo: "another session's" })
