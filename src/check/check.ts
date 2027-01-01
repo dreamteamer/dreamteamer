@@ -21,7 +21,9 @@ import { sees } from "../record/sees.ts"
 import { valuesAt } from "../record/valuesAt.ts"
 import { EXPORTS_FILE } from "../record/consts.ts"
 import { exportsContext } from "../record/exportsContext.ts"
-import { idFromRecordPath } from "../record/idFromRecordPath.ts"
+import { idFromRecordPath, recordIdOf } from "../record/idFromRecordPath.ts"
+import { columnsOf, isCanonical } from "../record/rowsCsv.ts"
+import { decodeFile, isRows, readsAsRows } from "../store/lib/rowFile.ts"
 import { outsideRefs } from "../record/outsideRefs.ts"
 import { ownerIdOf } from "../record/ownerIdOf.ts"
 import { parseRef } from "../record/parseRef.ts"
@@ -35,11 +37,12 @@ import { relationsOf } from "../record/relationsOf.ts"
 import { storageOf } from "../record/storageOf.ts"
 import type { ExportRefs, Relation } from "../record/types.ts"
 import { walk } from "../lib/walk.ts"
+import { escapeRe } from "../lib/escapeRe.ts"
 import { exportsFacts } from "../runtime/exportsFacts.ts"
 import { loadDescriptors } from "../runtime/loadDescriptors.ts"
 import { namespaces as compiledNamespaces, readManifest, runtimeDir } from "../runtime/runtime.ts"
 import { NO_RUNTIME } from "../runtime/consts.ts"
-import type { Descriptor } from "../types.ts"
+import type { Descriptor, Fields } from "../types.ts"
 import { readNavDoc, validateNavDoc, NavDocError } from "../record/nav.ts"
 
 export function check(
@@ -86,6 +89,10 @@ export function check(
   // per indexed file: the repo that holds it (mirrors are expected per repo)
   const fileRepo = new Map<string, string>()
   const notes = new Map() // key -> note, printed once
+  // a row is named by its file, its line and its id; its fields come from the one read of its file
+  const rowAt = new Map<string, { at: string; fields: Fields }>() // `<collection>/<id>` ->
+  const where = (c: string, id: string): string =>
+    isRows(descriptors.get(c)) ? rowAt.get(`${c}/${id}`).at : index.get(c).get(id)
   // a module an installed PACKAGE ships cannot be shortened here — its line is fixed by updating it
   // (a descriptor names its module by id, the package name without its scope)
   const packaged = new Map(
@@ -189,6 +196,12 @@ export function check(
       else offers.set(id, [f])
     }
     const shape = storageOf(d).shape ?? "file"
+    // a record in the format the descriptor does not say: the half of a format change relocate finishes
+    const drift = new RegExp(`\\.${escapeRe(storageOf(d).suffix)}\\.${isRows(d) ? "(md|yaml|json)" : "csv"}$`)
+    const other = (f: string): string | undefined =>
+      drift.test(f) && (isRows(d) || readsAsRows(d, f))
+        ? `kept in the other format — run: dreamteamer relocate ${name}`
+        : undefined
     if (fs.existsSync(dir) && shape === "folder") {
       // a FILE record at the root of a folder-shape collection is the state a collection is in
       // right after its shape changed — named as such, with the verb that finishes the change
@@ -211,11 +224,42 @@ export function check(
         if (fs.existsSync(main)) offer(entry, main)
         else strays.push({ collection: name, file: rel(p), note: `missing entry file ${storageOf(d).entry}` })
       }
+    } else if (fs.existsSync(dir) && isRows(d)) {
+      for (const f of walk(dir)) {
+        const container = recordIdOf(d, path.relative(dir, f))
+        if (container === null) {
+          const note =
+            other(f) ??
+            (f.endsWith(".csv") ? `not a row file: ${name} keeps rows in <file>.${storageOf(d).suffix}.csv` : undefined)
+          strays.push({ collection: name, file: rel(f), note })
+          continue
+        }
+        let read: ReturnType<typeof decodeFile>, canonical: boolean
+        try {
+          read = decodeFile(d, f)
+          canonical = isCanonical(read.text, columnsOf(d))
+        } catch (e) {
+          violations.push({ file: rel(f), msg: `cannot be read — ${(e.cause ?? e).message}` })
+          continue
+        }
+        for (const r of read.rows) {
+          const id = `${container}/${r.id}`
+          rowAt.set(`${name}/${id}`, { at: `${f}:${r.line} (${id})`, fields: r.fields })
+          offer(id, f)
+        }
+        const kb = Math.ceil(Buffer.byteLength(read.text) / 1024)
+        if (!canonical) notes.set(f, `⚠ ${rel(f)} — not in canonical form: dreamteamer relocate ${name} rewrites it`)
+        if (read.rows.length > 2000 || kb > 256)
+          notes.set(
+            `${f}#size`,
+            `⚠ ${rel(f)} — ${read.rows.length} rows, ${kb} KB: past 2,000 rows or 256 KB every write rewrites all of it; a finer container in the id template keeps new rows apart`
+          )
+      }
     } else if (fs.existsSync(dir)) {
       for (const f of walk(dir)) {
         const id = idFromRecordPath(d, path.relative(dir, f))
         if (id === null) {
-          strays.push({ collection: name, file: rel(f) })
+          strays.push({ collection: name, file: rel(f), note: other(f) })
           continue
         }
         // One id is one file. Under a fixed-extension format this cannot happen; under `binary` it can.
@@ -263,6 +307,7 @@ export function check(
     violations.push({ file: rel(path.join(root, EXPORTS_FILE)), msg: e.message })
   }
   const external = { refs: 0, targets: new Set<string>() }
+  const inbound = new Map<string, Set<string>>() // every reference value -> where it is held, for equal rows
 
   for (const [name, d] of descriptors) {
     const validate = ajv.compile(jsonSchemaOf(d))
@@ -271,13 +316,14 @@ export function check(
     const bodyField = bodyFieldOf(d)
     parsed.set(name, new Map())
 
-    for (const [id, file] of index.get(name)) {
+    for (const [id, recordFile] of index.get(name)) {
+      const file = where(name, id)
       if (idsOf(d).pattern && !patternRe(idsOf(d).pattern).test(id)) {
         flag(file, `id "${id}" does not match pattern ${idsOf(d).pattern}`)
       }
       let fields
       try {
-        fields = parseRecord(file, d, bodyField)
+        fields = isRows(d) ? rowAt.get(`${name}/${id}`).fields : parseRecord(recordFile, d, bodyField)
       } catch (e) {
         flag(file, `parse error: ${e.message}`)
         continue
@@ -330,12 +376,34 @@ export function check(
       for (const [id, fields] of parsed.get(name)) {
         const v = fields[field]
         if (v === undefined || v === null || v === "") continue
-        if (seen.has(v))
-          flag(index.get(name).get(id), `${field}: "${v}" is already taken by ${name}/${seen.get(v)} (unique)`)
+        if (seen.has(v)) flag(where(name, id), `${field}: "${v}" is already taken by ${name}/${seen.get(v)} (unique)`)
         else seen.set(v, id)
       }
     }
   }
+
+  const equal = new Map<string, Map<string, string[]>>() // row collection -> fields as JSON -> ids
+  const twinOf = (ref: unknown): string[] | undefined => {
+    const r = typeof ref === "string" ? parseRef(ref, namespaces) : null
+    if (!r || !parsed.get(r.collection)?.has(r.id) || !isRows(descriptors.get(r.collection))) return undefined
+    if (!equal.has(r.collection)) {
+      const by = new Map<string, string[]>()
+      for (const [id, f] of parsed.get(r.collection))
+        by.set(JSON.stringify(f), [...(by.get(JSON.stringify(f)) ?? []), id])
+      equal.set(r.collection, by)
+    }
+    const ids = equal.get(r.collection).get(JSON.stringify(parsed.get(r.collection).get(r.id)))
+    return ids.length === 2 ? ids.map(id => `${r.collection}/${id}`) : undefined
+  }
+  // equal values and an equal `created` cannot tell a copy from two records: both readings, no removal prescribed
+  const twinNote = (twin: string[]): string =>
+    `${twin.join(" and ")} hold equal rows: two records added together with equal values, which need nothing, or the copies an interrupted rename leaves — then point what references one at the other (dreamteamer set) and dreamteamer rm it. ${twin.map(r => (inbound.has(r) ? `${r} is referenced by ${[...inbound.get(r)].join(", ")}` : `nothing references ${r}`)).join("; ")}`
+  // a rename copies a row whole, `created` included, and an add stamps its own to the second: two such rows may be one record
+  for (const [c, rows] of parsed)
+    for (const [id, f] of rows) {
+      const twin = f.created && twinOf(`${c}/${id}`)
+      if (twin) notes.set(twin.join(), `⚠ ${twinNote(twin)}`)
+    }
 
   // relations: mirrors are DERIVED state
   // The owning side's foreign key is the truth; the mirror on the target is a cache of it, kept by
@@ -370,7 +438,7 @@ export function check(
         if (typeof v !== "string" || !v.startsWith(`${relation.target}/`)) continue
         if (seen.has(v))
           flag(
-            index.get(relation.owner).get(id),
+            where(relation.owner, id),
             `${relation.field}: "${v}" is already taken by ${relation.owner}/${seen.get(v)} (unique)`
           )
         else seen.set(v, id)
@@ -379,11 +447,16 @@ export function check(
 
     for (const [id, fields] of parsed.get(relation.target) ?? []) {
       const expected = expByRepo.get(fileRepo.get(index.get(relation.target).get(id)))?.get(id)
-      if (!sameMirror(relation, fields?.[relation.mirror], expected))
-        flag(
-          index.get(relation.target).get(id),
-          `${relation.mirror}: stale — run: dreamteamer relations rebuild ${relation.target}`
-        )
+      if (sameMirror(relation, fields?.[relation.mirror], expected)) continue
+      // a rename stopped part-way leaves two ids holding equal rows (design section 7); the rebuild
+      // would keep both, so the message names them and what references each
+      const twin = [`${relation.target}/${id}`, ...[fields[relation.mirror], expected].flat()].map(twinOf).find(Boolean)
+      flag(
+        where(relation.target, id),
+        twin
+          ? `${relation.mirror}: stale — ${twinNote(twin)}`
+          : `${relation.mirror}: stale — run: dreamteamer relations rebuild ${relation.target}`
+      )
     }
   }
 
@@ -396,6 +469,7 @@ export function check(
     soft = false
   ): void {
     if (typeof value !== "string") return
+    inbound.set(value, (inbound.get(value) ?? new Set<string>()).add(file))
     if (value.startsWith("@")) return // runtime tokens (@me, @initiator) are legal
     // The SAME parser the store writes through (src/namespace.ts) — `check` disagreeing with the
     // write path about where a namespace ends would flag valid records and pass invalid ones.

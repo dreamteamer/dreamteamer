@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { isInternal, moduleOf, overlaidByOf } from "../../record/descriptor.ts"
-import { idFromRecordPath } from "../../record/idFromRecordPath.ts"
+import { recordIdOf } from "../../record/idFromRecordPath.ts"
 import { storageOf } from "../../record/storageOf.ts"
 import { load } from "../../lib/yaml.ts"
 import type { Descriptor, Entry } from "../../types.ts"
@@ -52,7 +52,7 @@ function holdsRecord(d: Descriptor, base: string, dir: string): boolean {
     const p = path.join(dir, name)
     const stat = fs.statSync(p)
     if (s.shape === "folder" && stat.isDirectory() && fs.existsSync(path.join(p, s.entry ?? "SKILL.md"))) return true
-    if (stat.isFile() && idFromRecordPath(d, path.relative(base, p)) !== null) return true
+    if (stat.isFile() && recordIdOf(d, path.relative(base, p)) !== null) return true
     if (stat.isDirectory() && holdsRecord(d, base, p)) return true
   }
   return false

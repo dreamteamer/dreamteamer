@@ -21,16 +21,21 @@ import type { CommitError, RepoCommit } from "../workspace/types.ts"
  * `mutate()` may return `{ paths }` to extend the commit pathspec with files it discovered; its
  * return value is what this returns.
  */
+type GatedOp<T> = { subject: string; paths: string[]; mutate: () => T | void; after?: () => string[]; undo: () => void }
+
 export function gatedTreeOp<T extends { paths?: string[] }>(
   ws: Workspace,
   store: Store,
-  { subject, paths, mutate, undo }: { subject: string; paths: string[]; mutate: () => T | void; undo: () => void }
+  { subject, paths, mutate, after, undo }: GatedOp<T>
 ): T & { commits: RepoCommit[] } {
   return store.withWriteLock(() => {
     let out: T & { commits?: RepoCommit[] }
+    let more: string[]
     try {
       out = (mutate() ?? {}) as T
       compile(ws) // the gate: an uncompilable change never reaches history
+      // what reads the NEW runtime — a row file's header (rewriteRowFiles) — writes after it; its paths join the commit
+      more = after ? after() : []
     } catch (e) {
       undo()
       try {
@@ -43,7 +48,7 @@ export function gatedTreeOp<T extends { paths?: string[] }>(
     // ⚠ NO PATHSPEC FILTER HERE ANY MORE. `commitByRepo` does it per repo, which is the correct
     // place: `isTracked` has to run in the repo that would track the path, and running it at the
     // workspace root answered "no" for every path inside a clone.
-    const rels = [...new Set([...paths, ...(out.paths ?? [])])]
+    const rels = [...new Set([...paths, ...(out.paths ?? []), ...more])]
     try {
       out.commits = commitByRepo(ws, store, rels, subject)
     } catch (e) {

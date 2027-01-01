@@ -16,8 +16,12 @@ import { defaultStoragePath } from "../record/namespace.ts"
 import { discoverModules } from "../workspace/discoverModules.ts"
 import { kindDir } from "../compile/kindDir.ts"
 
-/** `<id>.<suffix>.<ext>` — the shape every text record file has (a dotfile never is one). */
+/**
+ * `<id>.<suffix>.<ext>` — the shape every text record file has (a dotfile never is one). A `.csv` is one
+ * only in a workspace that keeps rows: elsewhere it is not record data, as before row collections.
+ */
 const RECORD_FILE = /^[^.][^/]*\.[A-Za-z][\w-]*\.(md|ya?ml|json)$/
+const OR_ROW_FILE = /^[^.][^/]*\.[A-Za-z][\w-]*\.(md|ya?ml|json|csv)$/
 const subdirs = (abs: string): string[] => {
   try {
     return fs
@@ -34,7 +38,7 @@ const subdirs = (abs: string): string[] => {
  * `[folder, files]` per folder under `dataDir` no claimed path accounts for and holding record files:
  * a claimed folder is skipped, a prefix of one (a namespace folder) is descended into. `/`-joined.
  */
-function unreadRecordFolders(root: string, dataDir: string, claimed: Set<string>): [string, string[]][] {
+function unreadRecordFolders(root: string, dataDir: string, claimed: Set<string>, rows: boolean): [string, string[]][] {
   const out: [string, string[]][] = []
   const visit = (rel: string) => {
     for (const name of subdirs(path.join(root, rel))) {
@@ -46,7 +50,7 @@ function unreadRecordFolders(root: string, dataDir: string, claimed: Set<string>
       }
       const files = [...walk(path.join(root, p))]
         .map(f => path.relative(path.join(root, p), f).split(path.sep).join("/"))
-        .filter(f => RECORD_FILE.test(path.posix.basename(f)))
+        .filter(f => (rows ? OR_ROW_FILE : RECORD_FILE).test(path.posix.basename(f)))
         .sort()
       if (files.length) out.push([p, files])
     }
@@ -104,7 +108,8 @@ export function unreadDataWarnings(ws: Workspace): { file: string; msg: string; 
   const roots = [...descriptors.values()]
     .map(storageOf)
     .filter(s => !s.runtime && !s.external && !s.unavailable && !path.isAbsolute(s.path))
-  const unread = unreadRecordFolders(ws.root, dataDir, new Set(roots.map(s => s.path.replace(/\/+$/, ""))))
+  const rows = [...descriptors.values()].some(d => storageOf(d).format === "csv")
+  const unread = unreadRecordFolders(ws.root, dataDir, new Set(roots.map(s => s.path.replace(/\/+$/, ""))), rows)
   const known = unread.length ? definedFolders(ws, dataDir) : new Map<string, string>()
   return unread.map(([folder, files]) => {
     const shown = files.length > 3 ? [...files.slice(0, 3), `+${files.length - 3} more`] : files

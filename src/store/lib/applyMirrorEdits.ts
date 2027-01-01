@@ -8,6 +8,7 @@ import { atomicWrite } from "../../lib/atomicWrite.ts"
 import { serialize } from "../../record/serialize.ts"
 import type { Store } from "../Store.ts"
 import type { Undo } from "../types.ts"
+import { isRows, readRow, writeRow } from "./rowFile.ts"
 
 export function applyMirrorEdits(
   store: Store,
@@ -70,16 +71,21 @@ export function applyMirrorEdits(
         // this write. An attach lands here missing only when checkRefs accepted it as external
         // (an exports manifest vouches for it): nothing here holds it, so there is no mirror to write.
         // A target whose env-pointed root cannot render here is unread: no mirror either.
-        if (storageOf(td).unavailable || !store.ids(rel.target).has(parsed.id)) return
+        if (storageOf(td).unavailable || !store.has(rel.target, parsed.id)) return
         // another repo answers: no mirror there (see above) — mirrors stay per repo
         const file = store.mirrorFileFor(rel.target, parsed.id, ownerRepo)
         if (!file) return
+        files.push(file)
+        if (isRows(td)) {
+          const row = readRow(td, file, parsed.id) // the target's own row, a copy; its siblings stay as they are
+          fn(row, parsed.id)
+          return void undos.push(writeRow(td, file, parsed.id, row))
+        }
         const fields = parseRecord(file, td, bodyField(td))
         const previous = fs.readFileSync(file, "utf8")
         fn(fields, parsed.id)
         atomicWrite(file, serialize(td, fields))
         store._idsCache.delete(rel.target) // every mutation drops the memo, exactly as the verbs do for their own collection
-        files.push(file)
         undos.push(() => atomicWrite(file, previous))
       }
       for (const ref of [...was].filter(x => !now.has(x)))

@@ -24,8 +24,8 @@ export function shapeErrors(doc: AuthoredDescriptor): string[] {
     if (STORAGE_KEYS.includes(k)) continue
     errors.push(`unknown key \`storage.${k}\` — storage keys are ${STORAGE_KEYS.join(" · ")}`)
   }
-  if (s.format !== undefined && !["md", "yaml", "json", "binary"].includes(s.format))
-    errors.push("`storage.format` is md · yaml · json · binary")
+  if (s.format !== undefined && !["md", "yaml", "json", "binary", "csv"].includes(s.format))
+    errors.push("`storage.format` is md · yaml · json · binary · csv")
   if (s.shape !== undefined && !["file", "folder"].includes(s.shape)) errors.push("`storage.shape` is file · folder")
   if (s.owner !== undefined && !["module", "workspace"].includes(s.owner))
     errors.push(

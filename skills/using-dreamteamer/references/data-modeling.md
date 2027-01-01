@@ -293,6 +293,10 @@ roadmap, not a model; wait for the second consumer.
 - **`format: md` whenever a human reads a body; `yaml` when nobody does.** A record that is all
   fields and no prose (a lab value, a transaction, a cursor) is `yaml` — the body would only ever
   be empty. `json` exists for tool-written records.
+- **`format: csv` when the records are many small rows of fields** — ledger entries, readings,
+  transactions by the thousand. Each record is one line of a file its id names (`<file>/<row>`,
+  `collections.md` § ids), so a month of them is one file, one diff, one commit, with every verb
+  working as it does on files. No body, no folder: prose stays `md`.
 - **`format: binary` makes the record an opaque file** — an icon, a logo, an image the UI draws.
   Fields are derived (`ext`, `bytes`), writes go through `dt add <c> <id> --from <path>`, and
   `check` guards `storage.max_bytes` (default 200 KB) and `storage.accept`. A big binary is not a record: it lives outside the workspace under a

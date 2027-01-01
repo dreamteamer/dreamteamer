@@ -30,7 +30,8 @@ export function fmtAjvError(e: ErrorObject, fields: unknown): string {
   const value = fieldPath
     ? fieldPath.split(".").reduce<unknown>((v, k) => (v as Record<string, unknown> | undefined)?.[k], fields)
     : undefined
-  if (e.keyword === "enum") return `field ${fieldPath}: "${value}" not in enum [${e.params.allowedValues.join(", ")}]`
+  if (e.keyword === "enum")
+    return `field ${fieldPath}: ${JSON.stringify(String(value))} not in enum [${e.params.allowedValues.join(", ")}]`
   return `field ${fieldPath || "(root)"}: ${JSON.stringify(value) ?? ""} ${e.message}`.trim()
 }
 

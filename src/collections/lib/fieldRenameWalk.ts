@@ -9,7 +9,7 @@ import { walkFilter } from "./walkFilter.ts"
 import { walkSources } from "./walkSources.ts"
 import type { Store } from "../../store/Store.ts"
 import { bodyFieldOf, fieldsOf } from "../../record/descriptor.ts"
-import type { Field, Workspace } from "../../types.ts"
+import type { Field, Fields, Workspace } from "../../types.ts"
 
 /**
  * Every position a rename of `collection.from` → `to` rewrites, the records it rewrites, and what
@@ -62,9 +62,7 @@ export function fieldRenameWalk(
   const d = store.descriptor(collection)
   // the body field has no frontmatter key: its value is the prose, which `serialize` writes back under
   // whatever the descriptor now calls it — the rename, done
-  const records =
-    !withRecords || from === bodyFieldOf(d)
-      ? []
-      : recordRewrites(store, collection, fields => (from in fields ? renameKey(fields, from, to) : null))
-  return { positions, edits, records }
+  const rewrite = (fields: Fields): Fields | null => (from in fields ? renameKey(fields, from, to) : null)
+  const records = !withRecords || from === bodyFieldOf(d) ? [] : recordRewrites(store, collection, rewrite)
+  return { positions, edits, records, rewrite }
 }

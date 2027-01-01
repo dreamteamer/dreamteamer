@@ -9,7 +9,9 @@ import { parseRecord } from "../record/records.ts"
 import { serialize } from "../record/serialize.ts"
 import { writeSource } from "../lib/writeSource.ts"
 import { load } from "../lib/yaml.ts"
-import type { Workspace } from "../types.ts"
+import type { Fields, Workspace } from "../types.ts"
+import { isRows } from "../store/lib/rowFile.ts"
+import { rewriteRowFiles } from "./lib/rewriteRowFiles.ts"
 import type { SourceDoc } from "../workspace/types.ts"
 import { writeGated } from "../workspace/writeGated.ts"
 
@@ -145,7 +147,11 @@ export function removeField(
     () => {
       const after = new Store(ws) // the runtime as the gate compile just left it
       if (fieldsOf(after.descriptor(collection))[fieldName]) return {}
-      const own = clearFieldValues(after, collection, fieldName)
+      // a row file loses the column as well as the values: read under the old header, written under the new
+      const omit = ({ [fieldName]: gone, ...rest }: Fields): Fields | null => (gone === undefined ? null : rest)
+      const own = isRows(store.descriptor(collection))
+        ? rewriteRowFiles(ws, store, collection, omit)
+        : clearFieldValues(after, collection, fieldName)
       return { files: own.files, undo: own.undo, cleared: own.records }
       // ⚠ THE ONE OP THAT MAY LOSE A COMMENT: the comment above a field explains THAT field, so
       // removing the field takes it, which is the outcome asked for.

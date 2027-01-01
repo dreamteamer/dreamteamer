@@ -7,6 +7,7 @@ import type { Store } from "../../store/Store.ts"
 import { bodyFieldOf } from "../../record/descriptor.ts"
 import { parseRecord } from "../../record/records.ts"
 import type { Workspace } from "../../types.ts"
+import { isRows } from "../../store/lib/rowFile.ts"
 
 /**
  * The positions in the edited source that are the field's OWN presentation — removing the field is
@@ -48,9 +49,9 @@ export function removeFieldPlan(
   let cleared = 0
   if (!survives && store.canRewrite(collection)) {
     const bf = bodyFieldOf(d)
-    for (const [, f] of store.ids(collection)) {
+    for (const [id, f] of store.ids(collection)) {
       try {
-        if (fieldName in parseRecord(f, d, bf)) cleared++
+        if (fieldName in (isRows(d) ? store.read(collection, id).fields : parseRecord(f, d, bf))) cleared++
       } catch {
         /* `check` reports it */
       }

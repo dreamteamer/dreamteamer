@@ -36,4 +36,6 @@ export interface Walk {
   positions: Position[]
   edits: Map<string, SourceEdit>
   records: RecordRewrite[]
+  /** what the walk does to one record's fields, `null` when it leaves them: rows apply it after the compile */
+  rewrite?: (fields: Fields) => Fields | null
 }

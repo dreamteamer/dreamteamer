@@ -9,8 +9,9 @@ export function addedDates(store: Store, collection: string): Map<string, string
   if (store._addedDates.has(collection)) return store._addedDates.get(collection)
   const dates = new Map()
   const s = storageOf(store.descriptor(collection))
-  // one `git log` in the repo the collection sits in
-  {
+  // one `git log` in the repo the collection sits in. None for a row file: its commits are every row's, and
+  // a row's `created` is its own column
+  if (s.format !== "csv") {
     const repo = path.resolve(store.root, s.repo ?? ".")
     const inRepo = (p: string): string => path.relative(repo, path.resolve(store.root, p)).split(path.sep).join("/")
     // every place a record of this collection can sit: its own folder, and — when it is stored under a

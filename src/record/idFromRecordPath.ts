@@ -2,6 +2,7 @@ import path from "node:path"
 import { EXT } from "./consts.ts"
 import { storageOf } from "./storageOf.ts"
 import type { Descriptor } from "../types.ts"
+import { refuseRows } from "./rowsCsv.ts"
 
 /**
  * The id a record file carries, or null when this path is not a record of `d`.
@@ -18,6 +19,12 @@ import type { Descriptor } from "../types.ts"
  * `2026\10\x.note.md` — an id no reference, pattern or `dt get` would ever match.
  */
 export function idFromRecordPath(d: Descriptor, relPath: string): string | null {
+  refuseRows(d)
+  return recordIdOf(d, relPath)
+}
+
+/** `idFromRecordPath` for the engine's own walks: for a row collection, the CONTAINER a row file holds. */
+export function recordIdOf(d: Descriptor, relPath: string): string | null {
   relPath = relPath.split(path.sep).join("/")
   const { suffix, format } = storageOf(d)
   if (format === "binary") {

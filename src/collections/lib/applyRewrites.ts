@@ -8,6 +8,7 @@ import { writeSource } from "../../lib/writeSource.ts"
 import { commentCount, load } from "../../lib/yaml.ts"
 import type { Descriptor, Workspace } from "../../types.ts"
 import type { SourceDoc } from "../../workspace/types.ts"
+import { isRows } from "../../store/lib/rowFile.ts"
 
 /** Write a walk's rewritten documents and records, inside a gate op; returns the touched paths. */
 export function applyRewrites(
@@ -29,7 +30,7 @@ export function applyRewrites(
     fs.writeFileSync(file, after)
     touched.add(path.relative(ws.root, file))
   }
-  for (const { file, fields, text } of records) {
+  for (const { file, fields, text } of isRows(cd) ? [] : records) {
     snap(file)
     atomicWrite(file, serialize(cd, fields, text))
     touched.add(path.relative(ws.root, file))

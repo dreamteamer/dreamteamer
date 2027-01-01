@@ -4,6 +4,8 @@ import { trackedPaths } from "./lib/trackedPaths.ts"
 import type { Store } from "../store/Store.ts"
 import { storageOf } from "../record/storageOf.ts"
 import type { Descriptor } from "../types.ts"
+import { isRows } from "../store/lib/rowFile.ts"
+import { rowHistory } from "./lib/rowHistory.ts"
 
 /**
  * A record under an env-pointed root outside the workspace has no repo here, so no past: said in
@@ -36,6 +38,7 @@ export function history(
   assertInRepo(descriptor, collection, id)
   const cwd = repoOf(store, descriptor, file)
   const paths = trackedPaths(store, file, cwd)
+  if (isRows(descriptor)) return rowHistory(descriptor, cwd, path.relative(cwd, store.dir(descriptor)), paths[0], id)
   const follow = paths.length === 1 ? ["--follow"] : []
   const out = execFileSync("git", ["log", ...follow, `--format=${FORMAT}`, "--", ...paths], { cwd }).toString()
   return out

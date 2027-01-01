@@ -207,6 +207,30 @@ describe("dt get collections/<c>: the short view", () => {
     assert.equal("commands" in view("shelves"), false)
   })
 
+  test("of a row collection: an id names its file, so the line says so wherever no template does", () => {
+    const name = { type: "string", required: true }
+    const day = { type: "date", required: true }
+    const ids = { from: "{{ date | date:YYYY-MM }}/{{ name | slug }}" }
+    const rows = workspace({
+      collections: {
+        lines: { storage: { format: "csv" }, ids, fields: { name, date: day } },
+        slips: { storage: { format: "csv" }, ids: { from: "{{ name | slug }}" }, fields: { name } },
+        boxes: {
+          storage: { format: "csv" },
+          ids,
+          fields: { name, date: day, size: { type: "object", required: true, fields: { w: { type: "integer" } } } },
+        },
+      },
+    })
+    const add = (c: string) => (load(rows.dt("get", `collections/${c}`).stdout) as any).add
+    assert.equal(add("lines"), 'dt add lines "<name>" --date <date>')
+    assert.equal(rows.dt("add", "lines", "Row one", "--date", "2026-03-01").code, 0)
+    assert.equal(add("slips"), 'dt add slips "<name>" --id <file>/<row>')
+    assert.equal(rows.dt("add", "slips", "Row one").code, 1, "the template names no file")
+    assert.equal(rows.dt("add", "slips", "Row one", "--id", "2026-03/one").code, 0)
+    assert.match(add("boxes"), /^write a row of data\/boxes\/<file>\.box\.csv by hand, .*`size`$/)
+  })
+
   test("the add line is one the verb accepts", () => {
     const add = (c: string) => view(c).add
     assert.equal(add("runs"), 'dt add runs "<name>"')

@@ -65,7 +65,11 @@ the longest DECLARED collection prefix, so finance/transactions/2026/03/coffee i
                                                collection that became shape: folder. Ids and
                                                references never change; a pending edit on a
                                                moved file, or a dangling owner, refuses the whole
-                                               plan — commit, or fix the field, first)
+                                               plan — commit, or fix the field, first. A changed
+                                               storage.format moves every record between files and
+                                               rows, either way, and a row file not canonical is
+                                               rewritten; --dry-run --json adds a manifest of counts,
+                                               sums and hashes, and what cannot be carried, counted)
   relocate <collection> --to-root [--dry-run]  (the REVERSE: every placed record back into the
                                                collection's own folder, ids unchanged — the step
                                                before removing or changing storage.under)
@@ -283,6 +287,7 @@ workspace verbs:
               record report \`changes\` prints, for what it published.
               [<collection>|<collection>/<id> …] [-m <subject>] [--dry-run] [--json]
   help        this text
+  merge-file  %O %A %B   plumbing git calls: the merge driver of a row file, registered by dt install
 
 extension verbs — an extension (a module that also ships code: its package.json declares
 \`dreamteamer.extension\`) adds its own verbs, listed below when this workspace has any.

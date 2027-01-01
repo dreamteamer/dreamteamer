@@ -35,6 +35,10 @@ the verbs and flags are `dt help`'s job; what to know *about* them:
   output will be parsed.
 - `dt history` / `diff` / `revert` are the record-grain view of git — reach for them before
   hand-rolling `git log` on a record path.
+- **`DT_WITHHOLD_VALUES=1`** runs any verb for a reader who may not see the data: JSON prints as
+  its structure (scalars as type names, arrays as lengths, any object below the top as its key count),
+  text as `<verb>: <n> lines withheld`, a failure as `<verb>: refused` with a row file's
+  `file:line` and the field names it gave. The exit code is unchanged.
 
 ## writing through the CLI
 
@@ -200,6 +204,14 @@ source_file: ${env:FILES_FOLDER}/2026/q3.pdf
   own owner is dirty from someone else: scope to the pair rather than publish half of anyone's
   work. the COLLECTION form publishes exactly what it names and prints the partners it left
   pending — HEAD then fails `dt check` until they land.
+- **a row collection publishes a FILE, not a row.** `dt commit <c>/<id>` stages the row's whole
+  file, so when that file holds another pending row you did not name, the commit is refused, names
+  those rows by id and stages nothing. Two ways on: name them too (or the collection) and publish
+  them together on purpose, or keep each session in its own git worktree. A verb that commits by
+  itself (`add-field`, `rename-field`, `rm-field`, `rename-value`, `relocate`, a write under
+  `auto_commit`) refuses the same way. Two branches that add or edit different rows of one file merge
+  by row through the merge driver `dt install` registers in the clone (`dt doctor` says when a clone
+  lacks it); without it git conflicts on the file rather than merging it wrongly.
 - **one commit per REPO.** a module can own a collection's records (`storage.owner: module` on the
   descriptor, or `owns_data` in its package.json for all of them), and
   git has no cross-repo commit — a rename whose inbound refs live in another repo is TWO commits;
@@ -226,7 +238,10 @@ source_file: ${env:FILES_FOLDER}/2026/q3.pdf
 **never hand-rename or `mv` a record file** — the id IS the path, so a rename silently dangles
 every inbound reference; `dt rename` moves the file and rewrites
 every inbound ref in the same WRITE — `dt commit` then publishes the whole rename together (the
-entanglement guard prints the set to name). **never
+entanglement guard prints the set to name). a row's id names its file, so renaming a row to
+another `<file>/` MOVES it between files, rewriting references the same way; a killed rename leaves
+the row under both ids, and `dt check` warns of both with what references each — repoint, then `dt rm`
+the copy (two rows added with equal values look the same, and need nothing). **never
 delete a referenced record** — `rm` refuses while anything points at it, unless that field
 declares `on_delete: set-null`, which clears it instead; retarget first. **a changed title
 never changes the id.** **one logical change, one commit** — a bulk import is ONE change, not
