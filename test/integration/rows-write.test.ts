@@ -449,6 +449,18 @@ describe("rename: refusals and ids", () => {
     everyRefResolves(fx, "after refused renames")
     clean(fx)
   })
+
+  test("a YAML record's rename refused by a row file that will not read leaves the record where it was", () => {
+    const fx = full()
+    fx.store.set(E, "2026-03/e2", { memo: "see notes/n1" })
+    fs.appendFileSync(file(fx, E, "2026-03"), "\n") // a blank last line: the file no longer reads
+    fx.git(["add", "-A"])
+    fx.git(["commit", "-qm", "broken"])
+    const r = fx.dt("rename", "notes/n1", "n1-renamed")
+    assert.notEqual(r.code, 0)
+    assert.match(r.stderr, /2026-03\.entry\.csv: line \d+/)
+    assert.equal(fx.git(["status", "--porcelain"]), "", "nothing moved")
+  })
 })
 
 describe("killed part-way (the kill preload)", () => {

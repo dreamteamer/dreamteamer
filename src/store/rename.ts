@@ -76,20 +76,27 @@ export function rename(store: Store, collection: string, oldId: string, newId: s
       atomicWrite(newUnit, serialize(d, f, oldBytes))
     }
     pruneEmptyDirs(path.dirname(oldUnit), store.rootOfFile(d, oldUnit)) // cross-partition renames leave empty date dirs
+    const unmove = (): void => {
+      fs.mkdirSync(path.dirname(oldUnit), { recursive: true })
+      fs.renameSync(newUnit, oldUnit)
+      if (oldBytes !== null) atomicWrite(oldUnit, oldBytes)
+      pruneEmptyDirs(path.dirname(newUnit), store.rootOfFile(d, newUnit))
+      store._dropPlacedUnder(collection)
+    }
     // rewrite inbound references (frontmatter/structured always; prose only via wikilinks). It
-    // snapshots what it writes as it writes it — see rewriteRefs for why the caller cannot.
-    const refs = store.rewriteRefs(`${collection}/${oldId}`, `${collection}/${newId}`)
+    // snapshots what it writes as it writes it — see rewriteRefs for why the caller cannot. It can
+    // throw (a row file that will not decode), having undone its own writes: the move is undone too.
+    let refs: RewriteResult
+    try {
+      refs = store.rewriteRefs(`${collection}/${oldId}`, `${collection}/${newId}`)
+    } catch (e) {
+      unmove()
+      throw e
+    }
     store.commit(
       [oldUnit, newUnit, ...refs.touched],
       `dreamteamer: ${collection} rename ${oldId} → ${newId}`,
-      () => {
-        fs.mkdirSync(path.dirname(oldUnit), { recursive: true })
-        fs.renameSync(newUnit, oldUnit)
-        if (oldBytes !== null) atomicWrite(oldUnit, oldBytes)
-        pruneEmptyDirs(path.dirname(newUnit), store.rootOfFile(d, newUnit))
-        store._dropPlacedUnder(collection)
-        refs.restore()
-      },
+      () => [unmove(), refs.restore()],
       storageOf(d).repo
     )
     return reported(store, newId, refs)
